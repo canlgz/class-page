@@ -332,15 +332,26 @@ span.star{display:inline-flex;align-items:center}
 .wish-entry:disabled{opacity:.6;cursor:default}.wish-dev-tag{font-size:12px;vertical-align:middle}.wish-dev{text-align:center;padding:32px 16px}.wish-dev p{line-height:1.7}.wish-dev-notice{padding:12px;background:var(--surface-2);border-radius:10px}
 .wish-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}.wish-heading h2{margin:0;font-size:23px}.wish-heading .btn{padding:0 12px}
 .wish-count{margin-top:16px}
-.wish-tree{--leaf:#d9ebcf;--leaf-2:#c9e2bc;--wood:#8b6345;position:relative;isolation:isolate;margin-top:20px;padding-bottom:88px}
-.wish-tree::before{content:'';position:absolute;z-index:-1;bottom:20px;left:calc(50% - 13px);width:26px;height:100px;background:var(--wood);border-radius:6px}
-.wish-crown{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:12px 8px;padding:32px 16px;min-height:200px;align-content:center;justify-items:center;border-radius:44% 44% 30% 30% / 40px 40px 48px 48px;
- background:radial-gradient(ellipse at 25% 15%,var(--leaf-2),transparent 65%),var(--leaf)}
-/* A 60×64 target plus at most 3px offset in a >=64px cell with 16px gaps never overlaps. */
-.wish-fruit{position:relative;display:flex;align-items:center;justify-content:center;width:60px;height:64px;min-width:44px;min-height:44px;padding:0 0 8px;border:2px solid transparent;border-radius:45%;background:transparent;transform:translate(var(--dx),var(--dy));color:var(--ink);isolation:isolate}
+.wish-tree{--leaf:#cfe6c2;--leaf-2:#bcdcac;--leaf-3:#e3f2da;--wood:#8b6345;--wood-2:#74513a;--bump:28px;position:relative;isolation:isolate;margin:48px auto 0;padding-bottom:128px}
+.wish-tree.is-small{max-width:264px}
+/* The trunk widens into roots; the sprout sits on top of the crown. */
+.wish-tree::before{content:'';position:absolute;z-index:-1;bottom:22px;left:calc(50% - 38px);width:76px;height:150px;background:linear-gradient(90deg,var(--wood-2),var(--wood) 35%,var(--wood) 65%,var(--wood-2));clip-path:polygon(32% 0,68% 0,72% 62%,100% 100%,0 100%,28% 62%)}
+.wish-tree::after{content:'🌿';position:absolute;top:-30px;left:calc(50% - 20px);width:40px;font-size:34px;line-height:1;text-align:center;pointer-events:none}
+/* A cloud-shaped crown at any height: a grid of touching circles plus a centre block as the mask. */
+.wish-crown{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:14px 8px;padding:46px 26px 42px;min-height:230px;align-content:center;justify-items:center;border-radius:56px;
+ background:radial-gradient(circle at 22% 44px,var(--leaf-3) 0 34px,transparent 35px),radial-gradient(circle at 80% 78px,var(--leaf-2) 0 48px,transparent 49px),radial-gradient(circle at 14% calc(100% - 60px),var(--leaf-2) 0 40px,transparent 41px),radial-gradient(circle at 70% calc(100% - 40px),var(--leaf-3) 0 30px,transparent 31px),var(--leaf);
+ -webkit-mask:linear-gradient(#000 0 0) center/calc(100% - 2*var(--bump)) calc(100% - 2*var(--bump)) no-repeat,radial-gradient(circle closest-side,#000 96%,#0000) 0 0/calc(2*var(--bump)) calc(2*var(--bump)) round;
+ mask:linear-gradient(#000 0 0) center/calc(100% - 2*var(--bump)) calc(100% - 2*var(--bump)) no-repeat,radial-gradient(circle closest-side,#000 96%,#0000) 0 0/calc(2*var(--bump)) calc(2*var(--bump)) round}
+/* A 60×64 target plus at most 3px offset in a >=60px cell with 8px gaps never overlaps. */
+.wish-fruit{position:relative;display:flex;align-items:center;justify-content:center;width:60px;height:64px;min-width:44px;min-height:44px;padding:0 0 8px;border:2px solid transparent;border-radius:50%;background:transparent;transform:translate(var(--dx),var(--dy));color:var(--ink);isolation:isolate}
+.wish-fruit::before{content:'';position:absolute;z-index:-1;top:-12px;left:calc(50% - 1px);width:2px;height:18px;border-radius:2px;background:var(--wood);opacity:.55}
+.wish-fruit-icon{display:block;transform-origin:50% -10px;animation:wish-sway 5s ease-in-out infinite}
+.wish-fruit:nth-child(3n) .wish-fruit-icon{animation-duration:6.5s;animation-delay:-2s}.wish-fruit:nth-child(3n+1) .wish-fruit-icon{animation-delay:-1s}
+@keyframes wish-sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.wish-fruit-icon{animation:none}}
 .wish-fruit-icon{font-size:32px;line-height:1}.wish-fruit.tier-2 .wish-fruit-icon{font-size:40px}.wish-fruit.tier-3 .wish-fruit-icon{font-size:48px}
-.wish-fruit.is-mine{border:3px solid var(--brand);background:var(--surface);box-shadow:0 0 0 2px var(--surface)}
-.wish-fruit:hover{background:var(--surface)}.wish-fruit:focus-visible{outline:3px solid var(--ring);outline-offset:3px;background:var(--surface);z-index:1}
+.wish-fruit.is-mine{border:2px dashed var(--brand);background:var(--leaf-3)}
+.wish-fruit:hover{background:var(--leaf-3)}.wish-fruit:focus-visible{outline:3px solid var(--ring);outline-offset:3px;background:var(--surface);z-index:1}
 .wish-badge{position:absolute;right:-3px;bottom:0;padding:1px 5px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:11px;font-weight:700;line-height:18px;white-space:nowrap;pointer-events:none}
 .wish-badge.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 .wish-legend{text-align:center}.wish-list{margin-top:28px}
@@ -354,7 +365,7 @@ span.star{display:inline-flex;align-items:center}
 .wish-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--ink-2)}.wish-meta .tag{font-size:11px;padding:0 7px;background:var(--brand-soft);color:var(--brand)}.wish-apple{font-size:30px;line-height:1.1}
 .wish-text,.wish-open{margin:10px 0;line-height:1.7}.wish-open{display:block;width:100%;padding:0;min-height:44px;text-align:left;border:0;background:none;color:inherit;font:inherit;line-height:1.7;cursor:pointer;overflow-wrap:anywhere}.wish-open:focus-visible{outline:3px solid var(--ring);outline-offset:4px;border-radius:4px}
 .wish-response{padding:8px 10px;background:var(--surface-2);border-radius:10px;font-size:13px}.wish-response p{margin:4px 0 0;line-height:1.6}.wish-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-top:10px;font-size:14px}.wish-heart{min-height:44px;padding:0 10px}.wish-heart.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
-.wish-roots{position:absolute;bottom:0;left:10%;right:10%;text-align:center;background:var(--leaf);padding:10px;font-size:13px;color:#365031;border-radius:50% 50% 12px 12px}
+.wish-roots{position:absolute;bottom:0;left:50%;width:min(100%,300px);transform:translateX(-50%);text-align:center;background:var(--leaf-2);padding:12px 10px 10px;font-size:13px;color:#365031;border-radius:50% 50% 14px 14px / 28px 28px 14px 14px}
 .wish-tree.is-empty .wish-crown{min-height:280px}.wish-invite{grid-column:1/-1;background:var(--surface);color:var(--ink-2);text-align:center;border-radius:16px;padding:20px 12px;margin:16px 0;line-height:1.8}
 .wish-options{border:1px solid var(--line);border-radius:10px;padding:4px 12px}.wish-dialog-text{overflow-wrap:anywhere}.wish-screen .hint{line-height:1.7}
-@media (prefers-color-scheme:dark){.wish-tree{--leaf:#223e2d;--leaf-2:#2a4a36;--wood:#a37b59}.wish-roots{color:#c6dfbe}.wish-card{box-shadow:0 4px 10px #0005}}
+@media (prefers-color-scheme:dark){.wish-tree{--leaf:#244532;--leaf-2:#2d543d;--leaf-3:#1c3727;--wood:#a37b59;--wood-2:#86633f}.wish-roots{color:#c6dfbe}.wish-card{box-shadow:0 4px 10px #0005}}

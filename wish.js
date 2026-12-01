@@ -56,7 +56,7 @@ function wishPaint(){
     <p class="hint">點一顆看看同學許了什麼願。愛心越多，果實越大。</p>
     <div class="chips" role="group" aria-label="許願樹檢視">${['tree','list'].map(v=>`<button type="button" class="chip" data-wish-view="${v}" aria-pressed="${W.view===v}">${v==='tree'?'🌳 樹':'📋 清單'}</button>`).join('')}</div>
     ${list&&t?`<button type="button" class="chip" data-wish-filter aria-pressed="${W.unanswered}">只看還沒回應的</button>`:''}
-    ${list?`<div class="wish-list">${wishes.length?wishes.map(w=>wishCard(w)).join(''):st.wishes.length?'<p class="empty">每個願望都回應過了。</p>':wishInvite()}</div>`:`<div class="wish-tree${st.wishes.length?'':' is-empty'}" aria-label="匿名願望樹"><div class="wish-crown">${st.wishes.length?st.wishes.map(wishFruit).join(''):wishInvite()}</div><div class="wish-roots" aria-hidden="true">一起期待，一起長大</div></div><p class="hint wish-legend">🌸 新願望　🍏 聽到了　🍎 實現了　🌙 還沒辦法</p>`}</section>`;
+    ${list?`<div class="wish-list">${wishes.length?wishes.map(w=>wishCard(w)).join(''):st.wishes.length?'<p class="empty">每個願望都回應過了。</p>':wishInvite()}</div>`:`<div class="wish-tree${st.wishes.length?'':' is-empty'}${st.wishes.length&&st.wishes.length<=4?' is-small':''}" aria-label="匿名願望樹"><div class="wish-crown">${st.wishes.length?st.wishes.map(wishFruit).join(''):wishInvite()}</div><div class="wish-roots" aria-hidden="true">一起期待，一起長大</div></div><p class="hint wish-legend">🌸 新願望　🍏 聽到了　🍎 實現了　🌙 還沒辦法</p>`}</section>`;
 }
 function wishInvite(){return '<p class="wish-invite">樹枝準備好了，<br>把你對這堂課的第一個期待掛上來吧。</p>';}
 function wishCloseDialog(){
@@ -106,9 +106,32 @@ function wishConfirm(id,remove){
 function wishRespond(id){
   const w=W.state.wishes.find(w=>w.id===id);if(!w)return;
   wishCloseDialog();
-  const close=sheet(`<h3 id="sheetTitle">回應願望</h3><p class="wish-dialog-text">${esc(w.text)}</p><p class="hint" id="wishDialogHearts">❤️ ${esc(w.hearts)} 顆愛心</p><form id="wishRespondForm"><fieldset class="wish-options"><legend>老師的回應</legend>${Object.entries(WISH_STATUS).map(([key,label])=>`<label class="radio"><input type="radio" name="wishStatus" value="${key}" ${w.status===key?'checked':''}>${label}</label>`).join('')}<label class="radio"><input type="radio" name="wishStatus" value="" ${!w.status?'checked':''}>取消回應</label></fieldset><label class="f" for="wishNote">給同學的一句話（可不填，最多 100 字）</label><textarea class="t" id="wishNote" maxlength="100">${esc(w.note)}</textarea><p class="err" id="wishErr" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close aria-label="關閉回應面板">關閉</button><button type="submit" class="btn primary" aria-label="儲存老師的回應">儲存回應</button></div><button type="button" class="linkbtn" id="wishRemove" aria-label="摘掉這張願望">摘掉這張</button></form>`);
+  const noneLabel=w.status?'取消回應':'先不回應';
+  const close=sheet(`<h3 id="sheetTitle">回應願望</h3><p class="wish-dialog-text">${esc(w.text)}</p><p class="hint" id="wishDialogHearts">❤️ ${esc(w.hearts)} 顆愛心</p><form id="wishRespondForm"><fieldset class="wish-options"><legend>老師的回應</legend>${Object.entries(WISH_STATUS).map(([key,label])=>`<label class="radio"><input type="radio" name="wishStatus" value="${key}" ${w.status===key?'checked':''}>${label}</label>`).join('')}<label class="radio"><input type="radio" name="wishStatus" value="" ${!w.status?'checked':''}>${noneLabel}</label></fieldset><label class="f" for="wishNote">給同學的一句話（可不填，最多 100 字）</label><textarea class="t" id="wishNote" maxlength="100" aria-describedby="wishNoteHint">${esc(w.note)}</textarea><p class="hint" id="wishNoteHint" aria-live="polite"></p><p class="err" id="wishErr" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close aria-label="關閉回應面板">關閉</button><button type="submit" class="btn primary" aria-label="儲存老師的回應">儲存回應</button></div><button type="button" class="linkbtn" id="wishRemove" aria-label="摘掉這張願望">摘掉這張</button></form>`);
   W.dialog={id,close,marker:'wishRespondForm'};
-  $('wishRespondForm').addEventListener('submit',e=>{e.preventDefault();wishAction(e.submitter||$('wishRespondForm').querySelector('[type=submit]'),'wishRespond',{id,status:$('wishRespondForm').querySelector('[name=wishStatus]:checked').value,note:$('wishNote').value},close);});
+  const form=$('wishRespondForm'),note=$('wishNote'),hint=$('wishNoteHint');
+  let autoHeard=false,manualNone=false;
+  const status=()=>form.querySelector('[name=wishStatus]:checked').value;
+  const explain=()=>{
+    const discards=!status()&&!!note.value.trim();
+    hint.className=discards?'err':'hint';
+    hint.textContent=discards?`選「${noneLabel}」不會留下這句話。`:autoHeard&&note.value.trim()?'有寫一句話，就會以「👂 聽到了」回應；也可以改選其他狀態。':'';
+  };
+  // Even clicking the already selected fourth option is an explicit choice to leave no response.
+  form.querySelector('[name=wishStatus][value=""]').addEventListener('click',()=>{manualNone=true;explain();});
+  form.addEventListener('change',e=>{if(e.target.name==='wishStatus'){if(!e.target.value)manualNone=true;explain();}});
+  note.addEventListener('input',()=>{
+    if(!autoHeard&&!manualNone&&!status()&&note.value.trim()){
+      form.querySelector('[name=wishStatus][value="heard"]').checked=true;autoHeard=true;
+    }
+    explain();
+  });
+  explain();
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const chosen=status()||(!manualNone&&note.value.trim()?'heard':'');
+    wishAction(e.submitter||form.querySelector('[type=submit]'),'wishRespond',{id,status:chosen,note:note.value},close);
+  });
   $('wishRemove').addEventListener('click',()=>{close();wishConfirm(id,true);});
 }
 function wishClick(e){
