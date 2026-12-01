@@ -370,3 +370,13 @@ span.star{display:inline-flex;align-items:center}
 .wish-tree.is-empty .wish-crown{min-height:280px}.wish-invite{grid-column:1/-1;background:var(--surface);color:var(--ink-2);text-align:center;border-radius:16px;padding:20px 12px;margin:16px 0;line-height:1.8}
 .wish-options{border:1px solid var(--line);border-radius:10px;padding:4px 12px}.wish-dialog-text{overflow-wrap:anywhere}.wish-screen .hint{line-height:1.7}
 @media (prefers-color-scheme:dark){.wish-tree{--leaf:#244532;--leaf-2:#2d543d;--leaf-3:#1c3727;--wood:#a37b59;--wood-2:#86633f}.wish-roots{color:#c6dfbe}.wish-card{box-shadow:0 4px 10px #0005}}
+
+/* New wishes: a dismissible notice, quiet entry dots, and fruit/list markers. */
+.wish-notice{display:flex;align-items:center;max-width:608px;margin:12px auto 0;padding:4px 6px 4px 12px;border-radius:12px;background:var(--brand-soft);color:var(--brand)}
+.wish-notice[hidden]{display:none}.wish-notice button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;min-height:44px}
+.wish-notice-open{flex:1;text-align:left;font-size:14px!important;line-height:1.6}.wish-notice-close{flex:0 0 44px;font-size:22px!important}
+.wish-notice button:focus-visible{outline:3px solid var(--ring);border-radius:8px}.wish-entry,#tabs button{position:relative}
+.wish-dot{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d83c46}
+#tabs .wish-dot{position:absolute;top:6px;left:calc(50% + 9px)}
+.wish-new-dot{position:absolute;top:0;right:0;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#b72736;color:#fff;font-size:11px;line-height:1;box-shadow:0 0 0 2px var(--surface)}
+.wish-meta .wish-new{background:#b72736;color:#fff}

@@ -19,6 +19,7 @@
 <div class="demo" id="preview" role="note" hidden>以學生身分預覽中：老師功能已關閉，資料是你自己的。學生看不到這個畫面。<button type="button" class="linkbtn" id="unpreview">回到老師畫面</button></div>
 <header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1></header>
 <section class="todos" id="todos" aria-labelledby="todosTitle" hidden></section>
+<div class="wish-notice" id="wishNotice" role="status" hidden></div>
 <main id="main" tabindex="-1"></main>
 <nav class="tabs" id="tabs" aria-label="主要分頁" hidden></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -232,7 +233,7 @@ async function demoApi(action,b={}){
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,version:'示範',wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent):{total:0},week1:demo.week1||monday(taipei(-66)),
+      nickname:demo.nick,teacher:demo.teacher,version:'示範',wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
       todos:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=FAKE.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:{day:m[0].day,time:m[0].time},
       praise:{teacher:1,peers:3,givers:2,left:demo.teacher&&!b.asStudent?null:demo.praiseLeft}};}
@@ -315,7 +316,10 @@ async function demoApi(action,b={}){
   return {total:f.length,items,next:start+items.length<f.length?start+items.length:null};
 }
 // While the teacher previews the student view, the server applies the student rules too.
-const api=(action,body={})=>(DEMO?demoApi:realApi)(action,S.preview?{...body,asStudent:true}:body);
+const api=(action,body={})=>{
+  if(['init','wishTree'].includes(action)&&typeof wishSeen==='function')body={wishSeen:wishSeen(),...body};
+  return (DEMO?demoApi:realApi)(action,S.preview?{...body,asStudent:true}:body);
+};
 
 // ---------- state ----------
 const S={preview:false,tab:'log',q:'',day:'',summaryTab:'talk',kind:'all',fileKind:'upload',person:null,select:false,picked:new Map(),range:'this',from:'',to:'',info:null,courses:null};
@@ -347,7 +351,7 @@ const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/
 const todoDue=t=>/^\d+\/\d+$/.test(t.label)?todoDay(t.day):`${t.label}・${todoDay(t.day)}`;
 function todos(){const box=$('todos'),list=S.info.todos||[];box.hidden=!list.length;
   box.innerHTML=list.length?`<h2 id="todosTitle">📌 下次要做的事</h2><ul>${list.map(t=>`<li><span>${esc(t.text)}</span><span class="due">${esc(todoDue(t))}</span></li>`).join('')}</ul>`:'';}
-function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'?(asTeacher()?'home':'me'):S.tab)?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('');}
+function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'?(asTeacher()?'home':'me'):S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
 function skeleton(target=main,heights=[56,56,56,56]){target.setAttribute('aria-busy','true');target.innerHTML='<p class="sr">載入中</p>'+heights.map(h=>`<div class="sk" style="height:${h}px;margin-bottom:12px"></div>`).join('');}
 const chip=(group,value,label,cur)=>`<button type="button" class="chip" data-${group}="${value}" aria-pressed="${cur===value}">${label}</button>`;
 const empty=(text,action='')=>`<div class="empty">${ic('inbox')}<div>${text}</div>${action}</div>`;
@@ -975,7 +979,7 @@ const VIEW={
     await scheduleLoaded;
   }
 };
-function render(){seq++;main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
+function render(){seq++;main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof wishNotice==='function')wishNotice();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
 
 // The quickest way to the goal from here: fewer messages by writing more, or just more messages.
 function luckyNext(v){
@@ -1209,7 +1213,7 @@ main.addEventListener('click',async e=>{
   else if('person' in d){S.person={id:+d.person,name:d.name};S.kind='all';S.q='';S.tab='log';render();}
   else if('cast' in d){castDialog();}
   else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
-  else if('preview' in d){S.preview=true;S.tab='me';header();render();main.focus({preventScroll:true});}
+  else if('preview' in d){S.preview=true;S.tab='me';if(typeof wishRefreshInfo==='function')wishRefreshInfo();header();render();main.focus({preventScroll:true});}
   else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else d.retry==='boot'?boot():render();}
   else if('more' in d){
     const box=$('list'),params={...JSON.parse(box.dataset.params),offset:+d.more},label=t.innerHTML;
@@ -1321,6 +1325,7 @@ async function boot(tab){
     // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
     if(S.info.teacher&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
+    if(S.preview&&typeof wishRefreshInfo==='function'){const preview=await api('init');S.info.wish=preview.wish;}
     const teacherView=S.info.teacher&&!S.preview,own=TABS[teacherView?'teacher':'student'].map(t=>t[0]);
     const toNick=!tab&&asked==='me'&&teacherView;
     S.tab=tab||(asked==='wish'?'wish':toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
