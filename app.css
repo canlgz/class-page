@@ -68,6 +68,7 @@ h2:first-child{margin-top:0}
 .meta{font-size:13px;color:var(--ink-2);display:flex;gap:var(--s2);flex-wrap:wrap}
 .meta b{color:var(--ink);font-weight:600}
 .text{overflow-wrap:anywhere;white-space:pre-wrap}
+a.ext{color:var(--brand);text-decoration:underline;overflow-wrap:anywhere}
 .num{font-variant-numeric:tabular-nums}
 .filebox{display:flex;align-items:center;gap:var(--s2);background:var(--surface-2);border-radius:8px;padding:var(--s2) var(--s3);margin-top:var(--s1);font-size:14px}
 .filebox span{overflow-wrap:anywhere;flex:1;min-width:0}

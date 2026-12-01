@@ -48,6 +48,21 @@ const P={
 };
 const ic=(n,cls='i')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]||P.file}</svg>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function linkify(text){
+  return esc(text).replace(/https?:\/\/(?:&amp;|&quot;|[^\s&<>"，。、；：！？（）」』】〕「『【〔])+/gi,matched=>{
+    // Read only the entities emitted by esc; escape both URL and label again before rendering.
+    const raw=matched.replace(/&(amp|quot);/g,(_,entity)=>entity==='amp'?'&':'"');
+    let url=raw,extraClosing=(raw.match(/\)/g)||[]).length-(raw.match(/\(/g)||[]).length;
+    for(;;){
+      url=url.replace(/[.,;:!?\]}'"]+$/g,'');
+      if(!url.endsWith(')')||extraClosing<=0)break;
+      url=url.slice(0,-1);extraClosing--;
+    }
+    let label=url;try{label=decodeURI(url);}catch(error){}
+    if(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(label))label=url;
+    return `<a class="ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>${esc(raw.slice(url.length))}`;
+  });
+}
 const $=id=>document.getElementById(id);
 const main=$('main');
 
@@ -322,7 +337,7 @@ function note(n){
 }
 const notes=m=>m.notes&&m.notes.length?`<div class="notes"><span class="note-tag">AI 補充</span><ul>${m.notes.map(note).join('')}</ul></div>`:'';
 function row(m){
-  const body=m.upload?`<div class="filebox">${ic(m.type)}<span>${esc(m.text)}</span></div>`:`<div class="text">${esc(m.text)}</div>${notes(m)}`;
+  const body=m.upload?`<div class="filebox">${ic(m.type)}<span>${esc(m.text)}</span></div>`:`<div class="text">${linkify(m.text)}</div>${notes(m)}`;
   const box=S.select?`<input class="check" type="checkbox" data-pick="${m.row}" data-label="${esc(m.who+'：'+m.text)}" ${S.picked.has(m.row)?'checked':''} aria-label="選取 ${esc(m.who)} ${m.time} 的訊息">`:'';
   return `<li>${box}<div class="grow"><div class="meta"><b>${esc(m.who||'（未設定暱稱）')}</b><span class="num">${m.time}</span>${m.mine?'<span>我</span>':''}${m.starT?'<span class="tpick">老師推薦</span>':''}</div>${body}</div>
     ${S.select?'':m.upload?`<div class="acts"><button type="button" class="btn" data-get="${m.row}" data-name="${esc(m.text)}">${ic('down')}取回</button>${star(m)}</div>`:star(m)}</li>`;
@@ -595,7 +610,7 @@ function summaryLow(w){
       // Long messages are folded to three lines with a button, never cut off mid-word.
       const long=text.length>90||(text.match(/\n/g)||[]).length>2,id='summaryLine'+i;
       return `<li><div class="meta"><b>${esc(who)}</b><span class="num">${esc(time)}</span></div>
-        <div class="text${long?' summary-fold':''}" id="${id}">${esc(text)}${cut?'…':''}</div>
+        <div class="text${long?' summary-fold':''}" id="${id}">${linkify(text)}${cut?'…':''}</div>
         ${long?`<button type="button" class="linkbtn summary-more" data-summary-more="${id}" aria-controls="${id}" aria-expanded="false">展開全文</button>`:''}
         ${cut&&day?`<button type="button" class="linkbtn summary-more" data-summary-log="${esc(day)}">全文太長，到歷程看這一天</button>`:''}</li>`;}).join('')}</ul>`:''}</div>`;
 }
@@ -604,7 +619,7 @@ function summaryPending(pending,limit){
   if(!pending.length)return '';
   return `<div class="summary-pending" role="group" aria-label="還沒有人回應的提問">
     <strong>${ic('alert')}還沒有人回應・${pending.length}</strong>
-    <ul>${pending.slice(0,limit).map(p=>`<li><b>${esc(p.who)}</b> <span class="num">${esc(p.time)}</span>：${esc(p.text)}</li>`).join('')}</ul>
+    <ul>${pending.slice(0,limit).map(p=>`<li><b>${esc(p.who)}</b> <span class="num">${esc(p.time)}</span>：${linkify(p.text)}</li>`).join('')}</ul>
     ${pending.length>limit?`<p class="hint">還有 ${pending.length-limit} 則，在完整摘要裡。</p>`:''}</div>`;
 }
 
@@ -637,10 +652,10 @@ function summaryNotices(w,compact){
   const n=w.summary?.notices;
   if(!n)return '';
   const items=[...n.tasks.map(t=>['作業',t.what+(t.due?`（${t.due}）`:'')]),...n.schedule.map(x=>['上課安排',x]),...n.notes.map(x=>['注意',x])];
-  if(compact)return items.length?`<p class="summary-stuck"><b>老師交代的事</b>　${items.length} 項・${esc(items[0][1])}${items.length>1?' 等':''}</p>`:'';
+  if(compact)return items.length?`<p class="summary-stuck"><b>老師交代的事</b>　${items.length} 項・${linkify(items[0][1])}${items.length>1?' 等':''}</p>`:'';
   return `<div class="summary-notices">
     <div class="summary-heading"><h3>老師交代的事</h3>${summaryBadge()}</div>
-    ${items.length?`<ul>${items.map(([k,v])=>`<li><span class="tag summary-role plain">${k}</span> ${esc(v)}</li>`).join('')}</ul>`:'<p class="hint">這週的訊息裡沒有交代作業或安排。</p>'}
+    ${items.length?`<ul>${items.map(([k,v])=>`<li><span class="tag summary-role plain">${k}</span> ${linkify(v)}</li>`).join('')}</ul>`:'<p class="hint">這週的訊息裡沒有交代作業或安排。</p>'}
     <p class="hint">AI 從你這週的訊息整理${n.current?'':'（之後又有新訊息，下次排程會更新）'}，會寫進給同學的本週提醒。漏了或寫錯的地方，可以在群組補充後按更新。</p></div>`;
 }
 
@@ -1059,6 +1074,13 @@ main.addEventListener('change',async e=>{
   }
 });
 main.addEventListener('click',async e=>{
+  const a=e.target.closest('a.ext');
+  if(a){
+    if(!DEMO&&window.liff&&liff.isInClient()){
+      e.preventDefault();liff.openWindow({url:a.href,external:false});
+    }
+    return;
+  }
   const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if('summaryView' in d||'summaryNeighbor' in d){
     const to=d.summaryView||d.summaryNeighbor;
