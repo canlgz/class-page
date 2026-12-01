@@ -85,15 +85,48 @@ function relogin(){
   return true;
 }
 async function realApi(action,body={}){
-  const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),action==='summaryRefresh'?270000:25000);
-  let reply;
-  try{
-    // text/plain keeps this a "simple" request: GAS web apps cannot answer a CORS preflight.
-    const res=await fetch(CFG.api+'?api=liff',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({...body,action,idToken:auth.idToken,course:auth.course}),signal:stop.signal,redirect:'follow'});
-    reply=await res.json();
-  }catch(error){throw Object.assign(new Error(error.name==='AbortError'?'等太久了，機器人沒有回應。':'連不上機器人，請檢查網路。'),{code:'network'});}
-  finally{clearTimeout(timer);}
+  // Only these reads may be repeated; writes may already have completed on GAS.
+  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus'].includes(action);
+  const networkError=message=>Object.assign(new Error(message),{code:'network'});
+  let reply,notified=false;
+  const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
+  const waitForOnline=async()=>{
+    if(navigator.onLine!==false)return;
+    notifyRetry();
+    const connected=await new Promise(resolve=>{
+      const finish=online=>{clearTimeout(timer);window.removeEventListener('online',onlineHandler);resolve(online);};
+      const onlineHandler=()=>finish(true),timer=setTimeout(()=>finish(false),30000);
+      window.addEventListener('online',onlineHandler,{once:true});
+      if(navigator.onLine!==false)finish(true);
+    });
+    if(!connected)throw networkError('連不上網路，請檢查網路後再試。');
+  };
+  for(let attempt=0;attempt<(readOnly?3:1);attempt++){
+    if(readOnly&&navigator.onLine===false)await waitForOnline();
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),action==='summaryRefresh'?270000:readOnly?30000:40000);
+    let fetching=true,failure;
+    try{
+      // text/plain keeps this a "simple" request: GAS web apps cannot answer a CORS preflight.
+      const res=await fetch(CFG.api+'?api=liff',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({...body,action,idToken:auth.idToken,course:auth.course}),signal:stop.signal,redirect:'follow'});
+      fetching=false;
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      reply=await res.json();
+      break;
+    }catch(error){
+      failure={timeout:stop.signal.aborted||error.name==='AbortError',offline:fetching&&navigator.onLine===false,
+        retryable:!fetching||error.name==='TypeError'||error.name==='AbortError'||stop.signal.aborted};
+    }finally{clearTimeout(timer);}
+    // Keep the caller's skeleton in place until a reply or the final failure.
+    if(readOnly&&failure.offline)await waitForOnline();
+    if(!readOnly||attempt===2||!failure.retryable){
+      const message=failure.timeout?(readOnly?'機器人這次回應太慢，請再試一次。':'機器人回應太慢，可能已經完成了，請重新整理確認後再試。'):
+        failure.offline&&!readOnly?'連不上網路，請檢查網路後再試。':'機器人暫時沒有回應，請稍後再試。';
+      throw networkError(message);
+    }
+    notifyRetry();
+    await new Promise(resolve=>setTimeout(resolve,(attempt+1)*1000));
+  }
   if(!reply.ok&&reply.error==='bad_token'&&relogin())return new Promise(()=>{}); // the page is leaving to log in again
   if(!reply.ok)throw Object.assign(new Error(reply.message||'發生錯誤'),{code:reply.error,retryAt:reply.retryAt});
   return reply.data;
