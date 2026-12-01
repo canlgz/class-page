@@ -176,14 +176,14 @@ function demoSummaries(){
 }
 async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
-  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','noteHide'].includes(action))
+  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','noteHide','wishRespond','wishRemove'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   // Students never get a hidden note; nobody gets one while 歷程補充 is off.
   const pub=({...r})=>{if(r.notes){const n=demoNotes.on?r.notes.map(x=>({...x,off:demoNotes.hidden.has(x.key)})).filter(x=>(demo.teacher&&!b.asStudent)||!x.off):[];
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,version:'示範',week1:demo.week1||monday(taipei(-66)),
+      nickname:demo.nick,teacher:demo.teacher,version:'示範',wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent):{total:0},week1:demo.week1||monday(taipei(-66)),
       todos:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=FAKE.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:{day:m[0].day,time:m[0].time},
       praise:{teacher:1,peers:3,givers:2,left:demo.teacher&&!b.asStudent?null:demo.praiseLeft}};}
@@ -257,7 +257,8 @@ async function demoApi(action,b={}){
       latest.retry=Date.now()+600000;demoSummaryRefreshes.set(demo.course,latest);
       return updated;
     }
-    default:if(typeof demoRoll==='function'){const r=demoRoll(action,b);if(r!==undefined)return r;}
+    default:if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
+      if(typeof demoRoll==='function'){const r=demoRoll(action,b);if(r!==undefined)return r;}
   }
   const q=(b.q||'').trim().toLowerCase(),size=5,start=b.offset||0,person=b.person!=null?DEMO_PEOPLE[b.person-3]:'';
   const f=FAKE.filter(r=>(!b.mine||r.mine)&&(!b.day||r.day===b.day)&&(!person||r.who===person)&&(b.kind!=='text'||r.type==='text')&&(b.kind!=='upload'||r.upload)&&(b.kind!=='doc'||r.type==='file')
@@ -298,7 +299,7 @@ const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/
 const todoDue=t=>/^\d+\/\d+$/.test(t.label)?todoDay(t.day):`${t.label}・${todoDay(t.day)}`;
 function todos(){const box=$('todos'),list=S.info.todos||[];box.hidden=!list.length;
   box.innerHTML=list.length?`<h2 id="todosTitle">📌 下次要做的事</h2><ul>${list.map(t=>`<li><span>${esc(t.text)}</span><span class="due">${esc(todoDue(t))}</span></li>`).join('')}</ul>`:'';}
-function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===S.tab?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('');}
+function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'?(asTeacher()?'home':'me'):S.tab)?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('');}
 function skeleton(target=main,heights=[56,56,56,56]){target.setAttribute('aria-busy','true');target.innerHTML='<p class="sr">載入中</p>'+heights.map(h=>`<div class="sk" style="height:${h}px;margin-bottom:12px"></div>`).join('');}
 const chip=(group,value,label,cur)=>`<button type="button" class="chip" data-${group}="${value}" aria-pressed="${cur===value}">${label}</button>`;
 const empty=(text,action='')=>`<div class="empty">${ic('inbox')}<div>${text}</div>${action}</div>`;
@@ -836,7 +837,7 @@ const VIEW={
     loadSummary(mine);
   },
   me(){
-    main.innerHTML=`<h2>我在這堂課的紀錄</h2><div id="luckyMine"></div><div id="stats"></div><div id="list" style="margin-top:16px"></div>
+    main.innerHTML=`${typeof wishEntry==='function'?wishEntry():''}<h2>我在這堂課的紀錄</h2><div id="luckyMine"></div><div id="stats"></div><div id="list" style="margin-top:16px"></div>
       ${nickForm()}
       <h2>戳戳老師</h2>
       <form class="card" id="pokeForm" novalidate>
@@ -858,7 +859,7 @@ const VIEW={
       const o=await api('overview');if(mine!==seq)return;main.removeAttribute('aria-busy');
       const max=Math.max(1,...o.week.map(w=>w.count));S.meet=o.meet||'';S.schedule=o.schedule;
       S.semesterWeeks=o.semesterWeeks??DEFAULT_SEMESTER_WEEKS;S.meetEdit=false;
-      main.innerHTML=`${meetCard()}<div id="weeklySummary"></div><h2>今天</h2><div class="tiles">
+      main.innerHTML=`${typeof wishEntry==='function'?wishEntry(true):''}${meetCard()}<div id="weeklySummary"></div><h2>今天</h2><div class="tiles">
           <div class="tile"><div class="k">訊息</div><div class="v">${o.today.messages} <small>則</small></div></div>
           <div class="tile"><div class="k">發言人數</div><div class="v">${o.today.people} <small>人</small></div></div>
           <div class="tile"><div class="k">上傳檔案</div><div class="v">${o.today.uploads} <small>個</small></div></div>
@@ -1262,11 +1263,12 @@ async function boot(tab){
     // ?as=student from the teacher's //學生選單 preview: the teacher opens the page as a student would.
     // ?tab=poke from the menu's 私下戳戳老師: a student lands on 我的 with the poke box ready. The
     // teacher has no poke of their own, so they land in the student preview there, to see what students see.
+    // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
     if(S.info.teacher&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
     const teacherView=S.info.teacher&&!S.preview,own=TABS[teacherView?'teacher':'student'].map(t=>t[0]);
     const toNick=!tab&&asked==='me'&&teacherView;
-    S.tab=tab||(toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
+    S.tab=tab||(asked==='wish'?'wish':toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
     header();main.removeAttribute('aria-busy');$('tabs').hidden=false;render();
     if(toNick){const f=$('nickForm');f.scrollIntoView({block:'center'});$('nick').focus({preventScroll:true});}
     if(toPoke){const f=$('pokeForm');f.scrollIntoView({block:'center'});$('poke').focus({preventScroll:true});}
@@ -1278,6 +1280,7 @@ async function boot(tab){
 }
 </script>
 <script src="roll.js"></script>
+<script src="wish.js"></script>
 <script>boot();</script>
 </body>
 </html>

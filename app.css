@@ -325,3 +325,20 @@ span.star{display:inline-flex;align-items:center}
 .note-tag{font-size:12px;font-weight:600}
 .note-off{font-size:12px;color:var(--warn)}
 .note-hide{font-size:13px;color:var(--brand);padding:0 4px}
+
+/* 許願樹: cards stay in normal flow; the canopy and trunk grow with every branch. */
+.wish-entry{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;color:var(--ink);background:var(--ok-soft);border-color:var(--ok)}
+.wish-entry strong{font-size:18px}.wish-entry .hint{display:block;color:var(--ink-2)}.wish-entry-icon{font-size:36px}
+.wish-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}.wish-heading h2{margin:0;font-size:23px}.wish-heading .btn{padding:0 12px}
+.wish-count{margin-top:16px}.wish-tree{--leaf:#d9ebcf;--leaf-2:#c9e2bc;--wood:#8b6345;position:relative;isolation:isolate;margin-top:20px;padding:0 12px 72px;overflow:hidden;border-radius:48% 48% 24px 24px / 60px 60px 24px 24px;
+ background:linear-gradient(90deg,transparent calc(50% - 10px),var(--wood) calc(50% - 10px),var(--wood) calc(50% + 10px),transparent calc(50% + 10px)),radial-gradient(circle at 18% 40px,var(--leaf-2) 0 46px,transparent 47px),radial-gradient(circle at 82% 70px,var(--leaf-2) 0 60px,transparent 61px),var(--leaf)}
+.wish-crown{text-align:center;font-size:52px;line-height:1.4;height:76px}.wish-branch{position:relative;display:flex;margin:0 0 30px;justify-content:flex-start}.wish-branch:nth-child(odd){justify-content:flex-end}
+.wish-branch::before{content:'';position:absolute;z-index:-1;height:6px;background:var(--wood);left:20%;right:20%;top:48%;border-radius:6px;transform:rotate(-12deg)}.wish-branch:nth-child(odd)::before{transform:rotate(12deg)}
+.wish-card{position:relative;width:78%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:4px 4px 16px 16px;background:var(--surface);color:var(--ink);box-shadow:0 4px 9px #00000012;overflow-wrap:anywhere}
+.wish-card::before{content:'';position:absolute;top:-17px;left:50%;height:16px;width:2px;background:var(--wood)}.wish-card.tier-2{width:87%;padding:14px}.wish-card.tier-3{width:96%;padding:16px;font-size:17px}.wish-card.fruit{border:2px solid var(--ok);border-radius:22px}
+.wish-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--ink-2)}.wish-meta .tag{font-size:11px;padding:0 7px;background:var(--brand-soft);color:var(--brand)}.wish-apple{font-size:30px;line-height:1.1}
+.wish-text,.wish-open{margin:10px 0;line-height:1.7}.wish-open{display:block;width:100%;padding:0;min-height:44px;text-align:left;border:0;background:none;color:inherit;font:inherit;line-height:1.7;cursor:pointer;overflow-wrap:anywhere}.wish-open:focus-visible{outline:3px solid var(--ring);outline-offset:4px;border-radius:4px}
+.wish-response{padding:8px 10px;background:var(--surface-2);border-radius:10px;font-size:13px}.wish-response p{margin:4px 0 0;line-height:1.6}.wish-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-top:10px;font-size:14px}.wish-heart{min-height:44px;padding:0 10px}.wish-heart.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
+.wish-roots{position:absolute;bottom:0;left:0;right:0;text-align:center;background:var(--leaf);padding:14px;font-size:13px;color:#365031;border-radius:50% 50% 0 0}.wish-tree.is-empty{min-height:380px}.wish-invite{position:relative;background:var(--surface);color:var(--ink-2);text-align:center;border-radius:16px;padding:20px 12px;margin:36px 0;line-height:1.8}
+.wish-options{border:1px solid var(--line);border-radius:10px;padding:4px 12px}.wish-dialog-text{overflow-wrap:anywhere}.wish-screen .hint{line-height:1.7}
+@media (prefers-color-scheme:dark){.wish-tree{--leaf:#223e2d;--leaf-2:#2a4a36;--wood:#a37b59}.wish-roots{color:#c6dfbe}.wish-card{box-shadow:0 4px 10px #0005}}
