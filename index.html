@@ -176,6 +176,7 @@ function demoSummaries(){
 }
 async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
+  if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
   if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','noteHide','wishRespond','wishRemove'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   // Students never get a hidden note; nobody gets one while 歷程補充 is off.
@@ -257,8 +258,7 @@ async function demoApi(action,b={}){
       latest.retry=Date.now()+600000;demoSummaryRefreshes.set(demo.course,latest);
       return updated;
     }
-    default:if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
-      if(typeof demoRoll==='function'){const r=demoRoll(action,b);if(r!==undefined)return r;}
+    default:if(typeof demoRoll==='function'){const r=demoRoll(action,b);if(r!==undefined)return r;}
   }
   const q=(b.q||'').trim().toLowerCase(),size=5,start=b.offset||0,person=b.person!=null?DEMO_PEOPLE[b.person-3]:'';
   const f=FAKE.filter(r=>(!b.mine||r.mine)&&(!b.day||r.day===b.day)&&(!person||r.who===person)&&(b.kind!=='text'||r.type==='text')&&(b.kind!=='upload'||r.upload)&&(b.kind!=='doc'||r.type==='file')

@@ -329,6 +329,7 @@ span.star{display:inline-flex;align-items:center}
 /* 許願樹：果實在格線內排列，樹冠隨數量長高；清單保留完整卡片。 */
 .wish-entry{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;color:var(--ink);background:var(--ok-soft);border-color:var(--ok)}
 .wish-entry strong{font-size:18px}.wish-entry .hint{display:block;color:var(--ink-2)}.wish-entry-icon{font-size:36px}
+.wish-entry:disabled{opacity:.6;cursor:default}.wish-dev-tag{font-size:12px;vertical-align:middle}.wish-dev{text-align:center;padding:32px 16px}.wish-dev p{line-height:1.7}.wish-dev-notice{padding:12px;background:var(--surface-2);border-radius:10px}
 .wish-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}.wish-heading h2{margin:0;font-size:23px}.wish-heading .btn{padding:0 12px}
 .wish-count{margin-top:16px}
 .wish-tree{--leaf:#d9ebcf;--leaf-2:#c9e2bc;--wood:#8b6345;position:relative;isolation:isolate;margin-top:20px;padding-bottom:88px}
