@@ -45,7 +45,8 @@ VIEW.wish=async function(){
 function wishBack(){return `<button type="button" class="btn" data-wish-back aria-label="返回${asTeacher()?'總覽':'我的'}">← 返回${asTeacher()?'總覽':'我的'}</button>`;}
 const wishDay=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}`;
 function wishNext(){return wishDay(new Date(Date.parse(monday(taipei()))+7*864e5).toISOString().slice(0,10));}
-function wishQuota(st){return st.unlimited?'測試身分：不限願望數量':st.left?`這週還能許 ${st.left} 個願望`:`這週的 3 個願望都掛上了，${wishNext()}（週一）可以再許。收回或摘掉不會退回額度。`;}
+// The teacher (unlimited) reads the line a student starts the week with: no word about the test identity.
+function wishQuota(st){const left=st.unlimited?3:st.left;return left>=3?'這週你有 3 個願望可以許。說出來，老師才聽得到 🌱':left?`這週還能許 ${left} 個願望，想到就掛上來吧！`:`這週的 3 個願望都掛上了，${wishNext()}（週一）可以再許。收回或摘掉不會退回額度。`;}
 function wishTake(state,preserveFresh=true){
   if(preserveFresh&&W.state){const fresh=new Set(W.state.wishes.filter(w=>w.fresh).map(w=>w.id));state.wishes=state.wishes.map(w=>({...w,...(fresh.has(w.id)?{fresh:true}:{})}));}
   W.state=state;S.info.wish={...(S.info.wish?.dev?{dev:true}:{}),total:state.total,...('open' in state?{open:state.open}:{})};
