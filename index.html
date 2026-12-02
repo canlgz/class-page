@@ -87,7 +87,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus'].includes(action);
+  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -151,6 +151,7 @@ const demo={teacher:QUERY.get('demo')==='teacher',nick:QUERY.get('demo')==='teac
 FAKE.forEach(r=>{r.canStar=!r.mine&&r.who!=='老師';r.star=r.row%4===0?2:r.row%7===0?1:0;r.starT=r.row%8===0?1:0;r.starred=false;});
 // 歷程補充 on two made-up rows; the teacher can hide them (demoNotes.hidden).
 const demoNotes={on:true,hidden:new Set()};
+const demoWishNudges=new Map(); // each demo course defaults on
 FAKE.forEach(r=>{
   if(r.text.includes('https://example.com/streaming-revenue-share-2026'))r.notes=[{key:'ldemostream01',kind:'link',text:'新聞：串流平台怎麼跟創作者分潤'}];
   if(r.text==='請問逐字稿需要標時間碼嗎？')r.notes=[{key:'tdemotimecode',kind:'term',term:'時間碼',text:'標出每句話在錄音第幾分第幾秒的記號'}];
@@ -226,7 +227,7 @@ function demoSummaries(){
 async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
-  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','noteHide','wishRespond','wishRemove'].includes(action))
+  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','noteHide','wishRespond','wishRemove'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   // Students never get a hidden note; nobody gets one while 歷程補充 is off.
   const pub=({...r})=>{if(r.notes){const n=demoNotes.on?r.notes.map(x=>({...x,off:demoNotes.hidden.has(x.key)})).filter(x=>(demo.teacher&&!b.asStudent)||!x.off):[];
@@ -292,6 +293,10 @@ async function demoApi(action,b={}){
     case 'meetCreate':return demoCreateMeet(demoMeeting());
     case 'meetSend':throw Object.assign(new Error('請在群組裡打 //線上，機器人會用回覆貼出連結（不花訊息額度）。'),{code:'use_reply'});
     case 'summaries':return demoSummaries();
+    case 'groupWishNudgeStatus':return {on:demoWishNudges.get(demo.course)!==false};
+    case 'groupWishNudgeSwitch':
+      if(typeof b.on!=='boolean')throw Object.assign(new Error('請選擇開或關。'),{code:'invalid'});
+      demoWishNudges.set(demo.course,b.on);return {on:b.on};
     case 'notesStatus':return {on:demoNotes.on,configured:true,schedule:demoSchedule()};
     case 'notesSwitch':demoNotes.on=!!b.on;return {on:demoNotes.on,configured:true,schedule:demoSchedule()};
     case 'noteHide':if(!/^[lt][A-Za-z0-9_-]{12}$/.test(String(b.key||'')))throw Object.assign(new Error('找不到這則補充。'),{code:'bad_request'});
@@ -519,6 +524,20 @@ async function loadPraise(box){
     box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${PRAISE_HOW}老師推薦不限次數，群組裡不會有機器人回覆。</p>
       ${v.people.length?`<ul class="list" style="margin-top:12px">${v.people.map(p=>`<li><div class="grow"><b>${esc(p.who)}</b><div class="meta"><span>老師推薦 ${p.teacher}</span><span>同學推薦 ${p.peers}（${p.givers} 位）</span></div></div></li>`).join('')}</ul>`:'<p class="hint">這學期還沒有人被推薦。</p>'}</div>`;
   }catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+}
+// 許願樹群組提醒's switch for this class.
+function wishNudgePaint(v){
+  const box=$('wishNudgeSettings');if(!box)return;
+  box.innerHTML=`<div class="card">
+    <div class="rowline"><span class="tag ${v.on?'ok':''}">${v.on?'開啟中':'關閉'}</span><span class="grow"></span>
+      <button type="button" class="btn${v.on?'':' primary'}" data-wishnudgeswitch="${v.on?'off':'on'}">${v.on?'關掉':'打開群組提醒'}</button></div>
+    <p class="hint">樹上有新願望時，機器人會順著同學的訊息在群組回一張小提醒，每天最多一次。</p>
+  </div>`;
+}
+async function loadWishNudge(box){
+  if(!box)return;skeleton(box,[76]);
+  try{const v=await api('groupWishNudgeStatus');if($('wishNudgeSettings')!==box)return;box.removeAttribute('aria-busy');wishNudgePaint(v);}
+  catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
 }
 // 歷程補充's switch for this class.
 function notesPaint(v){
@@ -945,6 +964,7 @@ const VIEW={
       <h2>🍀 幸運號碼</h2><div id="luckySettings"></div>
       <h2>🌟 推薦</h2><div id="praiseStats"></div>
       <h2>📎 歷程補充（AI）</h2><div id="notesSettings"></div>
+      <h2>許願樹群組提醒</h2><div id="wishNudgeSettings"></div>
       <h2>這堂課的設定</h2>
       <form class="card" id="setForm" novalidate>
         <label class="f" for="gname" style="margin-top:0">群組名稱</label>
@@ -968,7 +988,7 @@ const VIEW={
       <h2>OpenAI 花費</h2><div id="openAiSettings"></div>
       <h2>系統</h2><div class="card"><span class="num">備份機器人 ${esc(S.info.version)}</span>
         <p class="hint">詳細狀態請在和機器人的私聊點狀態列左側，或輸入 //狀態。</p></div>`;
-    const scheduleLoaded=loadSchedule($('scheduleSettings'));loadOpenAi($('openAiSettings'));loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadNotes($('notesSettings'));
+    const scheduleLoaded=loadSchedule($('scheduleSettings'));loadOpenAi($('openAiSettings'));loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadNotes($('notesSettings'));loadWishNudge($('wishNudgeSettings'));
     const box=$('courses');skeleton(box,[56,56]);
     try{
       const courses=await api('courses');if($('courses')!==box)return;
@@ -1144,6 +1164,11 @@ main.addEventListener('click',async e=>{
   if('luckyswitch' in d){
     const on=d.luckyswitch==='on';
     busy(t,async()=>{try{luckyPaint(await api('luckySwitch',{on}));toast(on?'已打開幸運號碼，從下一則留言開始累積':'已關掉幸運號碼，紀錄會保留');}catch(error){toast(error.message,'alert');}});
+    return;
+  }
+  if('wishnudgeswitch' in d){
+    const on=d.wishnudgeswitch==='on';
+    busy(t,async()=>{try{wishNudgePaint(await api('groupWishNudgeSwitch',{on}));toast(on?'已打開許願樹群組提醒':'已關掉許願樹群組提醒');}catch(error){toast(error.message,'alert');}});
     return;
   }
   if('notesswitch' in d){
