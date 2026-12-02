@@ -208,7 +208,7 @@ function demoWishInfo(teacher,seen=0){
   return {total:live.length,...(!teacher?{unseen:live.filter(w=>w.owner!=='self'&&w.ms>seen).length}:{}),...(teacher?{open:live.filter(w=>!w.status).length}:{}),...(dev?{dev:true}:{})};
 }
 function demoWish(action,b={}){
-  const teacher=demo.teacher&&!b.asStudent,can=teacher||!demo.teacher,selfHeart=QUERY.has('selfheart'),unlimited=teacher||QUERY.has('unlimited');
+  const teacher=demo.teacher&&!b.asStudent,can=true,selfHeart=QUERY.has('selfheart'),unlimited=demo.teacher||QUERY.has('unlimited');
   const err=(code,message)=>{throw Object.assign(new Error(message),{code});};
   if(QUERY.has('wishdev')&&!teacher)err('wish_dev','許願樹還在開發中，敬請期待！');
   const all=demoWishStore();
