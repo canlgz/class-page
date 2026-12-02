@@ -45,11 +45,14 @@ VIEW.wish=async function(){
 function wishBack(){return `<button type="button" class="btn" data-wish-back aria-label="返回${asTeacher()?'總覽':'我的'}">← 返回${asTeacher()?'總覽':'我的'}</button>`;}
 const wishDay=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}`;
 function wishNext(){return wishDay(new Date(Date.parse(monday(taipei()))+7*864e5).toISOString().slice(0,10));}
-function wishQuota(st){return st.left?`這週還能許 ${st.left} 個願望`:`這週的 3 個願望都掛上了，${wishNext()}（週一）可以再許。收回或摘掉不會退回額度。`;}
+function wishQuota(st){return st.unlimited?'測試身分：不限願望數量':st.left?`這週還能許 ${st.left} 個願望`:`這週的 3 個願望都掛上了，${wishNext()}（週一）可以再許。收回或摘掉不會退回額度。`;}
 function wishTake(state,preserveFresh=true){
   if(preserveFresh&&W.state){const fresh=new Set(W.state.wishes.filter(w=>w.fresh).map(w=>w.id));state.wishes=state.wishes.map(w=>({...w,...(fresh.has(w.id)?{fresh:true}:{})}));}
   W.state=state;S.info.wish={...(S.info.wish?.dev?{dev:true}:{}),total:state.total,...('open' in state?{open:state.open}:{})};
   if(S.tab==='wish'){main.removeAttribute('aria-busy');wishPaint();wishSyncDialog();}
+}
+function wishHeartControl(w){
+  return W.state.canWish&&(!w.mine||W.state.selfHeart)?`<button type="button" class="btn wish-heart${w.hearted?' on':''}" data-wish-heart="${esc(w.id)}" aria-pressed="${w.hearted}" aria-label="${w.hearted?'取消我也許這個願':'我也許這個願'}，${w.hearts} 顆愛心">❤️ ${w.hearts}<span class="sr"> 我也許這個願</span></button>`:`<span aria-label="${w.hearts} 顆愛心">❤️ ${w.hearts}</span>`;
 }
 function wishCard(w,detail=false){
   const tier=wishTier(w),t=asTeacher();
@@ -57,7 +60,7 @@ function wishCard(w,detail=false){
     <div class="wish-meta">${w.status==='fulfilled'?'<span class="wish-apple" aria-hidden="true">🍎</span>':'<span aria-hidden="true">🍃</span>'}<span>${esc(w.week)} · ${esc(wishDay(w.day))}</span>${w.mine?'<span class="tag">我的</span>':''}${w.fresh&&!t?'<span class="tag wish-new" aria-label="新願望">新</span>':''}</div>
     ${t?`<button type="button" class="wish-open" data-wish-respond="${esc(w.id)}" aria-label="回應願望：${esc(w.text)}">${esc(w.text)}</button>`:`<p class="wish-text">${esc(w.text)}</p>`}
     ${w.status?`<div class="wish-response"><strong>${esc(WISH_STATUS[w.status]||'')}</strong>${w.note?`<p>${esc(w.note)}</p>`:''}</div>`:''}
-    <div class="wish-actions">${W.state.canWish&&(!w.mine||W.state.selfHeart)?`<button type="button" class="btn wish-heart${w.hearted?' on':''}" data-wish-heart="${esc(w.id)}" aria-pressed="${w.hearted}" aria-label="${w.hearted?'取消我也許這個願':'我也許這個願'}，${w.hearts} 顆愛心">❤️ ${w.hearts}<span class="sr"> 我也許這個願</span></button>`:`<span aria-label="${w.hearts} 顆愛心">❤️ ${w.hearts}</span>`}
+    <div class="wish-actions">${wishHeartControl(w)}
     ${w.mine?`<button type="button" class="linkbtn" data-wish-retract="${esc(w.id)}" aria-label="收回我的願望">收回</button>`:''}${t?`<button type="button" class="linkbtn" data-wish-respond="${esc(w.id)}" aria-label="${w.status?'修改回應':'回應這個願望'}">${w.status?'修改回應':'回應'}</button>`:''}</div>
   </article>${detail?'':'</div>'}`;
 }
@@ -91,11 +94,10 @@ function wishSyncDialog(){
   if(!$(d.marker)){W.dialog=null;return;}
   const w=W.state.wishes.find(w=>w.id===d.id);
   if(!w){d.close();W.dialog=null;toast('這個願望已經不在樹上了，可能已被收回或摘掉。');return;}
-  if(d.marker==='wishDetail'){
-    const focused=document.activeElement,heart=focused&&focused.matches('[data-wish-heart]');
-    $('wishDetail').innerHTML=wishCard(w,true);
-    if(heart){const button=$('wishDetail').querySelector('[data-wish-heart]');if(button)button.focus();}
-  }else $('wishDialogHearts').textContent=`❤️ ${w.hearts} 顆愛心`;
+  const target=$(d.marker==='wishDetail'?'wishDetail':'wishDialogHearts');
+  const focused=document.activeElement,heart=focused&&focused.matches('[data-wish-heart]');
+  target.innerHTML=d.marker==='wishDetail'?wishCard(w,true):wishHeartControl(w);
+  if(heart){const button=target.querySelector('[data-wish-heart]');if(button)button.focus();}
 }
 function wishOpen(id){
   if(asTeacher()){wishRespond(id);return;}
@@ -113,7 +115,7 @@ async function wishAction(button,action,body,close){
     catch(error){if(mine===seq&&S.tab===tab&&S.info===info&&S.preview===preview)wishError(error);}});}finally{W.pending=false;}
 }
 function wishCompose(){
-  if(!W.state.left){toast(wishQuota(W.state),'alert');return;}
+  if(!W.state.unlimited&&!W.state.left){toast(wishQuota(W.state),'alert');return;}
   wishCloseDialog();
   const close=sheet(`<h3 id="sheetTitle">✏️ 我要許願</h3><form id="wishMakeForm"><label class="f" for="wishText">對這堂課的期待（最多 80 字）</label><textarea class="t" id="wishText" placeholder="我希望……" maxlength="80" required aria-describedby="wishPrivate"></textarea><p class="hint" id="wishPrivate">🔒 樹上不會顯示是誰許的願</p><p class="err" id="wishErr" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close aria-label="取消許願">取消</button><button type="submit" class="btn primary" aria-label="把願望掛上樹">掛上樹</button></div></form>`);
   $('wishText').focus();
@@ -129,8 +131,10 @@ function wishRespond(id){
   const w=W.state.wishes.find(w=>w.id===id);if(!w)return;
   wishCloseDialog();
   const noneLabel=w.status?'取消回應':'先不回應';
-  const close=sheet(`<h3 id="sheetTitle">回應願望</h3><p class="wish-dialog-text">${esc(w.text)}</p><p class="hint" id="wishDialogHearts">❤️ ${esc(w.hearts)} 顆愛心</p><form id="wishRespondForm"><fieldset class="wish-options"><legend>老師的回應</legend>${Object.entries(WISH_STATUS).map(([key,label])=>`<label class="radio"><input type="radio" name="wishStatus" value="${key}" ${w.status===key?'checked':''}>${label}</label>`).join('')}<label class="radio"><input type="radio" name="wishStatus" value="" ${!w.status?'checked':''}>${noneLabel}</label></fieldset><label class="f" for="wishNote">給同學的一句話（可不填，最多 100 字）</label><textarea class="t" id="wishNote" maxlength="100" aria-describedby="wishNoteHint">${esc(w.note)}</textarea><p class="hint" id="wishNoteHint" aria-live="polite"></p><p class="err" id="wishErr" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close aria-label="關閉回應面板">關閉</button><button type="submit" class="btn primary" aria-label="儲存老師的回應">儲存回應</button></div><button type="button" class="linkbtn" id="wishRemove" aria-label="摘掉這張願望">摘掉這張</button></form>`);
+  const close=sheet(`<h3 id="sheetTitle">回應願望${w.mine?' <span class="tag">我的</span>':''}</h3><p class="wish-dialog-text">${esc(w.text)}</p><div class="wish-actions" id="wishDialogHearts">${wishHeartControl(w)}</div><form id="wishRespondForm"><fieldset class="wish-options"><legend>老師的回應</legend>${Object.entries(WISH_STATUS).map(([key,label])=>`<label class="radio"><input type="radio" name="wishStatus" value="${key}" ${w.status===key?'checked':''}>${label}</label>`).join('')}<label class="radio"><input type="radio" name="wishStatus" value="" ${!w.status?'checked':''}>${noneLabel}</label></fieldset><label class="f" for="wishNote">給同學的一句話（可不填，最多 100 字）</label><textarea class="t" id="wishNote" maxlength="100" aria-describedby="wishNoteHint">${esc(w.note)}</textarea><p class="hint" id="wishNoteHint" aria-live="polite"></p><p class="err" id="wishErr" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close aria-label="關閉回應面板">關閉</button><button type="submit" class="btn primary" aria-label="儲存老師的回應">儲存回應</button></div><div class="row"><button type="button" class="linkbtn" id="wishRemove" aria-label="摘掉這張願望">摘掉這張</button>${w.mine?'<button type="button" class="linkbtn" id="wishRetract" aria-label="收回我的願望">收回</button>':''}</div></form>`);
   W.dialog={id,close,marker:'wishRespondForm'};
+  $('wishDialogHearts').addEventListener('click',wishClick);
+  if(w.mine)$('wishRetract').addEventListener('click',()=>wishConfirm(id,false));
   const form=$('wishRespondForm'),note=$('wishNote'),hint=$('wishNoteHint');
   let autoHeard=false,manualNone=false;
   const status=()=>form.querySelector('[name=wishStatus]:checked').value;
@@ -204,16 +208,16 @@ function demoWishInfo(teacher,seen=0){
   return {total:live.length,...(!teacher?{unseen:live.filter(w=>w.owner!=='self'&&w.ms>seen).length}:{}),...(teacher?{open:live.filter(w=>!w.status).length}:{}),...(dev?{dev:true}:{})};
 }
 function demoWish(action,b={}){
-  const teacher=demo.teacher&&!b.asStudent,can=!demo.teacher,selfHeart=QUERY.has('selfheart');
+  const teacher=demo.teacher&&!b.asStudent,can=teacher||!demo.teacher,selfHeart=QUERY.has('selfheart'),unlimited=teacher||QUERY.has('unlimited');
   const err=(code,message)=>{throw Object.assign(new Error(message),{code});};
   if(QUERY.has('wishdev')&&!teacher)err('wish_dev','許願樹還在開發中，敬請期待！');
   const all=demoWishStore();
-  const left=()=>Math.max(0,3-all.filter(w=>w.owner==='self'&&monday(w.day)===monday(taipei())).length);
+  const left=()=>unlimited?3:Math.max(0,3-all.filter(w=>w.owner==='self'&&monday(w.day)===monday(taipei())).length);
   const text=(value,max,required)=>{const s=String(value??'').replace(/\s+/g,' ').trim();if((required&&!s)||[...s].length>max)err('invalid',required?'請寫下 1 到 80 字的願望。':'老師的話請寫在 100 字以內。');return s;};
   if(['wishRespond','wishRemove'].includes(action)&&!teacher)err('teacher_only','這個功能只有老師能用。');
   if(['wishMake','wishHeart','wishRetract'].includes(action)&&!can)err('student_only','這堂課由同學許願，老師可以回應樹上的願望。');
   if(action==='wishMake'){
-    const value=text(b.text,80,true);if(!left())err('limit',`這週已經許了 3 個願望，${wishNext()}（週一）就能再許囉！`);
+    const value=text(b.text,80,true);if(!unlimited&&!left())err('limit',`這週已經許了 3 個願望，${wishNext()}（週一）就能再許囉！`);
     all.push({id:(++demoWishSeq).toString(16).padStart(16,'0'),owner:'self',ms:Date.now(),text:value,day:taipei(),week:demoWishWeek(taipei())||monday(taipei()),hearts:0,hearted:false,status:'',note:''});
   }else if(action!=='wishTree'){
     const w=all.find(w=>w.id===b.id&&!w.removed&&!w.retracted);if(!w)err('no_wish','這張願望已經不在樹上了，請重新看看。');
@@ -222,5 +226,5 @@ function demoWish(action,b={}){
     if(action==='wishRemove')w.removed=true;
     if(action==='wishRespond'){if(!['',...Object.keys(WISH_STATUS)].includes(b.status))err('invalid','請選一個回應狀態，或取消回應。');const note=text(b.note,100,false);w.status=b.status;w.note=b.status?note:'';}
   }
-  return {...demoWishInfo(teacher),...(selfHeart?{selfHeart:true}:{}),left:can?left():0,canWish:can,wishes:all.filter(w=>!w.removed&&!w.retracted).slice().reverse().sort((a,b)=>b.hearts-a.hearts).map(w=>({id:w.id,text:w.text,day:w.day,week:w.week,hearts:w.hearts,hearted:can&&w.hearted,mine:can&&w.owner==='self',status:w.status,note:w.note,...(Object.hasOwn(b,'wishSeen')?{fresh:w.owner!=='self'&&w.ms>b.wishSeen}:{})}))};
+  return {...demoWishInfo(teacher),...(selfHeart?{selfHeart:true}:{}),...(unlimited?{unlimited:true}:{}),left:can?left():0,canWish:can,wishes:all.filter(w=>!w.removed&&!w.retracted).slice().reverse().sort((a,b)=>b.hearts-a.hearts).map(w=>({id:w.id,text:w.text,day:w.day,week:w.week,hearts:w.hearts,hearted:can&&w.hearted,mine:can&&w.owner==='self',status:w.status,note:w.note,...(Object.hasOwn(b,'wishSeen')?{fresh:w.owner!=='self'&&w.ms>b.wishSeen}:{})}))};
 }
