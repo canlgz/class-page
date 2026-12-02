@@ -259,7 +259,8 @@ async function demoApi(action,b={}){
       r?done.push({person:i+3,who,file:r.text,day:r.day,time:r.time}):missing.push({person:i+3,who});});return {from:b.from,to:b.to,done,missing};}
     case 'courses':return DEMO_COURSES.map(c=>({code:c[0],name:c[0]==='a'?demo.name:c[1],current:c[0]===demo.course,last:{day:taipei(c[2]),time:c[3]}}));
     case 'nickname':if(String(b.name).trim().length<2)throw Object.assign(new Error('暱稱至少要兩個字。'),{code:'invalid'});{const old=demo.nick;demo.nick=b.name.trim();FAKE.forEach(r=>{if(r.mine)r.who=demo.nick;});DEMO_PEOPLE[0]=demo.nick;return {nickname:demo.nick,records:FAKE.filter(r=>r.mine).length*(old!==demo.nick),replies:0};}
-    case 'poke':return {sent:true};
+    case 'poke':demo.pokes=[{text:String(b.text).trim(),day:taipei(0),time:'10:05',replies:[]},...(demo.pokes||[])];return {sent:true};
+    case 'pokeMine':return {pokes:demo.pokes||(demo.pokes=[{text:'老師，下週的報告可以晚一天交嗎？',day:taipei(-2),time:'21:14',replies:[{text:'可以，週四中午前傳到群組就好。',day:taipei(-1),time:'08:30'}]}])};
     case 'saveSettings':if(b.name!=null)demo.name=b.name;if(b.forward!=null)demo.forward=b.forward;if(b.week1!=null)demo.week1=b.week1&&monday(b.week1);return {name:demo.name,forward:demo.forward,...(b.week1!=null?{week1:demo.week1||monday(taipei(-66)),week1Auto:!demo.week1}:{})};
     case 'broadcast':return {sent:b.rows.length};
     case 'schedule':{const {schedule}=demoMeeting();
@@ -917,7 +918,9 @@ const VIEW={
         <p class="hint" id="pokeHelp">只有老師看得到，不會出現在群組裡。</p>
         <p class="err" id="pokeErr" role="alert" hidden></p>
         <button class="btn primary block" style="margin-top:12px" type="submit">${ic('send')}送出</button>
-      </form>`;
+      </form>
+      <div id="pokeMine"></div>`;
+    pokeMine();
     // The records above load later and push the poke box down; arriving from 私下戳戳老師 (the poke
     // box still focused), bring it back into view once they are in.
     Promise.allSettled([luckyMine(),stats(),fillList($('list'),{mine:true},'你在這堂課還沒有被備份到的訊息。在群組傳一則訊息後再回來看看。')])
@@ -1012,6 +1015,18 @@ function luckyNext(v){
   return best?`再 ${best.msgs} 則、${best.msgs>1?'合計':''}寫滿 ${best.more} 字就達標；不然再 ${remain} 則`:`再 ${remain} 則就達標`;
 }
 // 幸運號碼 on 我的: today's goal and progress, only for this student. Nothing when it is off.
+// The viewer's own 戳戳 of this class and the teacher's answers (poke.js); only they see this list.
+async function pokeMine(){
+  const box=$('pokeMine');if(!box)return;
+  const when=x=>`${Number(x.day.slice(5,7))}/${Number(x.day.slice(8,10))} ${x.time}`;
+  try{
+    const r=await api('pokeMine');if($('pokeMine')!==box)return;
+    box.innerHTML=r.pokes.length?`<h3 style="margin:16px 0 4px;font-size:15px">我戳過的訊息</h3><p class="hint" style="margin:0 0 8px">老師的回覆會出現在這裡，只有你看得到。</p>`+r.pokes.map(p=>`<div class="card">
+      <p class="hint" style="margin-top:0">${esc(when(p))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(p.text)}</p>
+      ${p.replies.map(a=>`<div style="margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--brand-soft)"><p class="hint" style="margin-top:0">老師的回覆・${esc(when(a))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(a.text)}</p></div>`).join('')}
+    </div>`).join(''):'';
+  }catch(error){if($('pokeMine')===box)box.innerHTML='';}
+}
 async function luckyMine(){
   const box=$('luckyMine');if(!box)return;
   try{
@@ -1309,7 +1324,7 @@ main.addEventListener('submit',e=>{
   }else if(form.id==='pokeForm'){
     const v=$('poke').value.trim();
     if(!v)return fail('pokeErr','poke','請先寫下想跟老師說的話。');
-    busy(btn,async()=>{try{await api('poke',{text:v});$('poke').value='';clear('pokeErr','poke');toast('已私下傳給老師');}
+    busy(btn,async()=>{try{await api('poke',{text:v});$('poke').value='';clear('pokeErr','poke');toast('已私下傳給老師');pokeMine();}
       catch(error){fail('pokeErr','poke',error.message);}});
   }else if(form.id==='setForm'){
     const name=$('gname').value.trim(),forward=+$('fwd').value,change={};
