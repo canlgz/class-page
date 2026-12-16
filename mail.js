@@ -34,7 +34,7 @@ function mailPaint(mine){
   }
   if(mine.email&&M.step!=='edit'){
     box.innerHTML=`<div class="card"><div style="overflow-wrap:anywhere"><b>${esc(mine.email)}</b></div>
-      <p class="hint">只有你和老師看得到。老師可以寄信到這裡，你也可以直接回信。</p>
+      <p class="hint">只有你和老師看得到。老師可以寄信到這裡，你也可以直接回信。沒收到信的話，找找垃圾信件匣，按「回報為非垃圾郵件」。</p>
       <label class="radio"><input type="checkbox" id="mailPoke" ${mine.poke?'checked':''}><span>老師回覆我的戳戳時，也寄到信箱</span></label>
       <div style="display:flex;gap:12px;margin-top:8px"><button type="button" class="btn grow" id="mailEdit">更換</button><button type="button" class="btn grow" id="mailRemove">移除</button></div></div>`;
     $('mailEdit').addEventListener('click',()=>{M.step='edit';M.email='';mailPaint(mine);$('mailAddress').focus();});

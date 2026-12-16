@@ -152,7 +152,7 @@ async function hwUpload(id,files){
 }
 // One letter for the whole batch, listing what the server has. The work is in either way.
 async function hwReceipt(id){
-  try{const r=await api('hwReceipt',{id});return {sent:'，確認信寄到你的信箱了',none:'。在「我的信箱」設定信箱，下次會收到確認信',failed:'，但確認信沒有寄出去'}[r.mail]||'';}
+  try{const r=await api('hwReceipt',{id});return {sent:'，確認信寄到你的信箱了（沒看到就找找垃圾信件匣）',none:'。在「我的信箱」設定信箱，下次會收到確認信',failed:'，但確認信沒有寄出去'}[r.mail]||'';}
   catch(error){return '';}
 }
 function hwLink(h){
