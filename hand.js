@@ -146,8 +146,14 @@ async function hwUpload(id,files){
   if(asTeacher())return;
   hwCount();
   if(S.tab==='hand')hwPaint();
-  if(sent&&!failed.length)toast(`已交 ${sent} 個檔案`);
-  if(failed.length)sheet(`<h3 id="sheetTitle">有 ${failed.length} 個檔案沒有上傳成功</h3>${sent?`<p class="hint">另外 ${sent} 個已經交了。</p>`:''}<ul>${failed.map(t=>`<li style="overflow-wrap:anywhere">${esc(t)}</li>`).join('')}</ul><div class="row"><button type="button" class="btn" data-close>知道了</button></div>`);
+  const mailed=sent?await hwReceipt(id):'';
+  if(sent&&!failed.length)toast(`已交 ${sent} 個檔案${mailed}`);
+  if(failed.length)sheet(`<h3 id="sheetTitle">有 ${failed.length} 個檔案沒有上傳成功</h3>${sent?`<p class="hint">另外 ${sent} 個已經交了${mailed}。</p>`:''}<ul>${failed.map(t=>`<li style="overflow-wrap:anywhere">${esc(t)}</li>`).join('')}</ul><div class="row"><button type="button" class="btn" data-close>知道了</button></div>`);
+}
+// One letter for the whole batch, listing what the server has. The work is in either way.
+async function hwReceipt(id){
+  try{const r=await api('hwReceipt',{id});return {sent:'，確認信寄到你的信箱了',none:'。在「我的信箱」設定信箱，下次會收到確認信',failed:'，但確認信沒有寄出去'}[r.mail]||'';}
+  catch(error){return '';}
 }
 function hwLink(h){
   const close=sheet(`<h3 id="sheetTitle">貼作業連結</h3><form id="hwLinkForm" novalidate><label class="f" for="hwUrl">網址</label>
@@ -158,7 +164,7 @@ function hwLink(h){
     e.preventDefault();const url=$('hwUrl').value.trim(),err=$('hwUrlErr');
     if(!/^https?:\/\/\S+\.\S+$/i.test(url)){err.textContent='請貼上完整的網址，開頭是 https://。';err.hidden=false;$('hwUrl').focus();return;}
     busy(e.currentTarget.querySelector('[type=submit]'),async()=>{
-      try{hwPut(await api('hwLink',{id:h.id,url}));close();hwCount();hwPaint();toast('已交出連結');}
+      try{hwPut(await api('hwLink',{id:h.id,url}));close();hwCount();hwPaint();toast('已交出連結'+await hwReceipt(h.id));}
       catch(error){if(err.isConnected){err.textContent=error.message;err.hidden=false;}}});
   });
 }
@@ -229,6 +235,7 @@ function demoHw(action,b){
     case 'hwRemind':b.people.forEach(p=>{h.reminded[DEMO_PEOPLE[p-3]]={day:taipei(0),time:'10:05'};});return {mailed:b.people.length,lined:0,unreached:[]};
     case 'hwUpload':{const s=demoHwMe(h);s.files=s.files.filter(f=>f.name!==b.name).concat({id:'f'+Date.now()+b.name.length,name:b.name,size:Math.round(b.data.length*3/4),day:taipei(0),time:'10:05',late:demoHwBase(h).over});return demoHwStudent(h);}
     case 'hwDrop':{const s=demoHwMe(h);s.files=s.files.filter(f=>f.id!==b.file);return demoHwStudent(h);}
+    case 'hwReceipt':return {mail:demo.mail&&demo.mail.email?'sent':'none'};
     case 'hwLink':demoHwMe(h).link=b.url;return demoHwStudent(h);
   }
 }

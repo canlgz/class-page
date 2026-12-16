@@ -55,7 +55,7 @@ function mailPaint(mine){
   box.innerHTML=`<form class="card" id="mailForm" novalidate>
     <label class="f" for="mailAddress" style="margin-top:0">你的 email</label>
     <input class="t" id="mailAddress" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="name@gmail.com" value="${esc(M.email||mine.email)}" aria-describedby="mailHelp">
-    <p class="hint" id="mailHelp">請假、成績、身體狀況這類私事，不用在群組裡說。留下信箱，老師可以直接寄信給你，戳戳的回覆也會寄一份過去。只有你和老師看得到，設不設定都可以。</p>
+    <p class="hint" id="mailHelp">請假、成績、身體狀況這類私事，不用在群組裡說。留下信箱，老師可以直接寄信給你，戳戳的回覆和交作業的確認信也會寄過去。只有你和老師看得到，設不設定都可以。</p>
     <p class="err" id="mailErr" role="alert" hidden></p>
     <button class="btn primary block" style="margin-top:12px" type="submit">寄驗證碼</button>
     ${mine.email?'<button type="button" class="btn block" style="margin-top:8px" id="mailCancel">取消</button>':''}</form>`;
