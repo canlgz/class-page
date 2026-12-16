@@ -1,27 +1,31 @@
 // 留給學弟妹 (種子), on the wish tree screen (wish.js). The server is src/seeds.js; it adds
-// `seeds` to the tree's state only where the feature is open, and without it nothing here shows.
+// `seeds` to the tree's state once the teacher has switched it on for the class (設定), and without it
+// nothing here shows. Switched off again (open: false), what is there can be read but not changed.
 //   everyone: 🌰 留給學弟妹 writes one, the seeds lie under the tree; on one's own wish 🌰 也留給學弟妹
 //   teacher:  挑選 (what goes on to a later class) and 投影 (the seeds one by one, large, for the last class)
 const SEED_STARTS=['我真希望第 1 週就有人告訴我，','這門課最值得撐過去的是','卡關的時候，可以試試'];
 const seedState=()=>W.state&&W.state.seeds;
+// v437 sent no `open`: it was always open.
+const seedOpen=()=>!!seedState()&&seedState().open!==false;
 const seedShared=id=>!!seedState()?.shared.some(x=>x.id===id);
-function seedButton(){return seedState()?'<button type="button" class="btn" data-seed-make>🌰 留給學弟妹</button>':'';}
+function seedButton(){return seedOpen()?'<button type="button" class="btn" data-seed-make>🌰 留給學弟妹</button>':'';}
 // On one's own wish card only.
 function seedShareControl(w){
   if(!seedState()||!w.mine)return '';
+  if(!seedOpen())return seedShared(w.id)?'<span class="seed-shared">🌰 會留給學弟妹</span>':'';
   return seedShared(w.id)?`<span class="seed-shared">🌰 會留給學弟妹 <button type="button" class="linkbtn" data-seed-unshare="${esc(w.id)}">不留了</button></span>`
     :`<button type="button" class="linkbtn" data-seed-share="${esc(w.id)}">🌰 也留給學弟妹</button>`;
 }
 function seedSection(){
   const s=seedState();if(!s)return '';
-  const t=asTeacher(),n=s.items.length;
+  const t=asTeacher(),n=s.items.length,open=seedOpen();
   return `<section class="seeds" aria-labelledby="seedTitle"><h2 id="seedTitle">🌰 留給學弟妹的種子</h2>
-    <p class="hint">${n?`樹下有 ${n} 顆種子，以後修這門課的同學會看到。`:'學期快結束了，留一句話給以後修這門課的同學吧。'}</p>
+    <p class="hint">${n?`樹下有 ${n} 顆種子，以後修這門課的同學會看到。`:'學期快結束了，留一句話給以後修這門課的同學吧。'}${open?'':t?'現在是關閉的，同學不能再寫或收回；要重新開放，請到「設定」。':'現在不能再寫或收回；想修改的話，可以戳戳老師。'}</p>
     ${t?`<div class="chips"><button type="button" class="btn primary" data-seed-pick>挑選要傳下去的${s.waiting?`（${s.waiting} 則還沒看）`:''}</button>${n?'<button type="button" class="btn" data-seed-stage>投影給全班看</button>':''}</div>`:''}
-    ${n?`<ul class="seed-list">${s.items.map(x=>`<li><p>${esc(x.text)}</p>${x.mine?`<div class="seed-own"><span class="tag">我的</span><button type="button" class="linkbtn" data-seed-retract="${esc(x.id)}" aria-label="收回種子：${esc(x.text)}">收回</button></div>`:''}</li>`).join('')}</ul>`:''}</section>`;
+    ${n?`<ul class="seed-list">${s.items.map(x=>`<li><p>${esc(x.text)}</p>${x.mine?`<div class="seed-own"><span class="tag">我的</span>${open?`<button type="button" class="linkbtn" data-seed-retract="${esc(x.id)}" aria-label="收回種子：${esc(x.text)}">收回</button>`:''}</div>`:''}</li>`).join('')}</ul>`:''}</section>`;
 }
 function seedCompose(){
-  const s=seedState();if(!s)return;
+  const s=seedState();if(!seedOpen())return;
   if(!s.left){toast('你的 3 顆種子都留下了。收回一顆，就能再寫一顆。','alert');return;}
   wishCloseDialog();
   const close=sheet(`<h3 id="sheetTitle">🌰 留給學弟妹</h3><form id="seedForm"><label class="f" for="seedText">想對以後修這門課的同學說什麼？（最多 80 字）</label>
@@ -42,6 +46,21 @@ function seedConfirm({title,body,yes,action,send,done}){
   wishCloseDialog();
   const close=sheet(`<h3 id="sheetTitle">${title}</h3><p>${body}</p><p class="err" id="wishErr" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close>先不要</button><button type="button" class="btn primary" id="seedYes">${yes}</button></div>`);
   $('seedYes').addEventListener('click',e=>wishAction(e.currentTarget,action,send,()=>{close();if(done)toast(done);}));
+}
+
+// ---- the class's switch in 設定 ----
+function seedSwitchPaint(v){
+  const box=$('seedSettings');if(!box)return;
+  box.innerHTML=`<h2>🌰 留給學弟妹</h2><div class="card">
+    <div class="rowline"><span class="tag ${v.on?'ok':''}">${v.on?'開放中':'關閉'}</span><span class="grow"></span>
+      <button type="button" class="btn${v.on?'':' primary'}" data-seed-switch="${v.on?'off':'on'}">${v.on?'關閉':'開放同學留種子'}</button></div>
+    <p class="hint">${v.on?'同學現在可以在許願樹留話給下一屆，也可以留下自己的願望。學期結束後關閉，內容會保留，就可以到許願樹做最後挑選。':'建議最後兩三週再開放。打開後，同學會在許願樹看到「🌰 留給學弟妹」。群組不會有訊息。'}</p></div>`;
+}
+async function loadSeedSwitch(box){
+  if(!box)return;
+  try{const v=await api('groupSeedStatus');if($('seedSettings')===box)seedSwitchPaint(v);}
+  // A backend from before the switch does not know the action: no card, rather than an error.
+  catch(error){if($('seedSettings')===box&&error.code!=='bad_request')box.innerHTML='<h2>🌰 留給學弟妹</h2>'+problem(error,'view');}
 }
 
 // ---- the teacher goes through them ----
@@ -109,12 +128,15 @@ function seedStage(){
 
 // Called by wishClick (wish.js) for any button it does not know.
 function seedClick(b){
-  const d=b.dataset,s=seedState();if(!s)return;
+  const d=b.dataset;
+  if('seedSwitch' in d){const on=d.seedSwitch==='on';
+    busy(b,async()=>{try{seedSwitchPaint(await api('groupSeedSwitch',{on}));toast(on?'已開放，同學可以留種子了':'已關閉，種子都會保留');}catch(error){toast(error.message,'alert');}});return;}
+  const s=seedState();if(!s)return;
   const go=view=>{W.view=view;wishPaint();scrollTo(0,0);main.focus({preventScroll:true});};
   if('seedMake' in d)seedCompose();
   else if('seedRetract' in d)seedConfirm({title:'收回這顆種子？',body:'收回後就看不到了，你可以再寫一顆。',yes:'確認收回',action:'wishSeedRetract',send:{id:d.seedRetract}});
   else if('seedRemove' in d)seedConfirm({title:'把這顆種子拿掉？',body:'全班都不會再看到這句話，也不會傳下去。這個動作不能復原。',yes:'確認拿掉',action:'wishSeedRemove',send:{id:d.seedRemove}});
-  else if('seedShare' in d)seedConfirm({title:'🌰 也留給學弟妹？',body:'這個願望和老師的回應，在老師看過後，會留給以後修這門課的同學。不會顯示你的名字，學期結束前都可以改變主意。',yes:'留給學弟妹',action:'wishShare',send:{id:d.seedShare,on:true},done:'這個願望會留給學弟妹 🌰'});
+  else if('seedShare' in d)seedConfirm({title:'🌰 也留給學弟妹？',body:'這個願望和老師的回應，在老師看過後，會留給以後修這門課的同學。不會顯示你的名字，開放期間都可以改變主意。',yes:'留給學弟妹',action:'wishShare',send:{id:d.seedShare,on:true},done:'這個願望會留給學弟妹 🌰'});
   else if('seedUnshare' in d)wishAction(b,'wishShare',{id:d.seedUnshare,on:false});
   else if(!asTeacher())return;
   else if('seedPick' in d)go('pick');
@@ -126,7 +148,7 @@ function seedClick(b){
 }
 
 // ---- demo: the same rules as src/seeds.js over made-up rows ----
-const demoSeedStore=new Map();
+const demoSeedStore=new Map(),demoSeedShut=new Set(); // open in the demo until switched off
 function demoSeeds(){
   if(!demoSeedStore.has(demo.course))demoSeedStore.set(demo.course,['訪談要早點約，不要等到第 10 週。','第一版很醜沒關係，先做出來就有東西可以討論。','跟意見不同的人同一組，最後會感謝他。','老師問「為什麼」的時候，真的是想知道，不是在刁難。']
     .map((text,i)=>({id:'b'+String(i+1).padStart(15,'0'),owner:'other',text,day:taipei(-i),ms:Date.now()-(i+1)*6e4,pass:''})));
@@ -136,7 +158,8 @@ const demoSeedLive=s=>!s.removed&&!s.retracted;
 const demoSeedLeft=unlimited=>unlimited?3:Math.max(0,3-demoSeeds().filter(s=>s.owner==='self'&&!s.retracted).length);
 function demoSeedState(wishes,teacher,unlimited){
   const live=demoSeeds().filter(demoSeedLive),shared=wishes.filter(w=>w.share&&demoSeedLive(w)&&(teacher||w.owner==='self'));
-  return {items:live.slice().sort((a,b)=>b.ms-a.ms).map(s=>({id:s.id,text:s.text,day:s.day,mine:s.owner==='self',...(teacher?{pass:s.pass}:{})})),left:demoSeedLeft(unlimited),
+  const open=!demoSeedShut.has(demo.course);if(!open&&!live.length&&!shared.length)return undefined;
+  return {open,items:live.slice().sort((a,b)=>b.ms-a.ms).map(s=>({id:s.id,text:s.text,day:s.day,mine:s.owner==='self',...(teacher?{pass:s.pass}:{})})),left:demoSeedLeft(unlimited),
     shared:shared.map(w=>({id:w.id,...(teacher?{pass:w.pass||''}:{})})),...(teacher?{waiting:[...live,...shared].filter(x=>!x.pass).length}:{})};
 }
 // True when the action was one of these.
@@ -144,6 +167,7 @@ function demoSeed(action,b,wishes,teacher,unlimited){
   const err=(code,message)=>{throw Object.assign(new Error(message),{code});},seeds=demoSeeds();
   if(!['wishSeed','wishSeedRetract','wishSeedRemove','wishShare','wishPass'].includes(action))return false;
   if(['wishSeedRemove','wishPass'].includes(action)&&!teacher)err('teacher_only','這個功能只有老師能用。');
+  if(['wishSeed','wishSeedRetract','wishShare'].includes(action)&&demoSeedShut.has(demo.course))err('seed_off','現在沒有開放「留給學弟妹」。想修改的話，可以戳戳老師。');
   if(action==='wishSeed'){
     const text=String(b.text??'').replace(/\s+/g,' ').trim();if(!text||[...text].length>80)err('invalid','請寫下 1 到 80 字，留給學弟妹。');
     if(!demoSeedLeft(unlimited))err('limit','每個人最多留 3 顆種子。收回一顆，就能再寫一顆。');

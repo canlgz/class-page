@@ -408,3 +408,4 @@ body.staging{overflow:hidden}
 @keyframes seed-fall{from{transform:translateY(-62vh) rotate(-150deg)}}
 @media (max-width:700px){.seed-scene{flex-direction:column;align-items:center;padding:0 var(--s5)}.seed-scene svg{flex:0 1 30%;order:2}.seed-say{flex:1 1 auto;width:100%;align-self:auto}}
 @media (prefers-reduced-motion:reduce){.seed-ground i{animation:none}}
+#seedSettings h2{margin-top:var(--s5)}

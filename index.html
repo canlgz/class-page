@@ -11,7 +11,7 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=9efb584e6b">
+<link rel="stylesheet" href="app.css?v=4b2912d92e">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -88,7 +88,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','mailMine','mailPeople','hwList','hwOpen'].includes(action);
+  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','hwList','hwOpen'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -228,7 +228,7 @@ function demoSummaries(){
 async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
-  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind'].includes(action))
+  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
   if(action.startsWith('mail')&&typeof demoMail==='function')return demoMail(action,b);
@@ -298,6 +298,8 @@ async function demoApi(action,b={}){
     case 'meetSend':throw Object.assign(new Error('請在群組裡打 //線上，機器人會用回覆貼出連結（不花訊息額度）。'),{code:'use_reply'});
     case 'summaries':return demoSummaries();
     case 'groupWishNudgeStatus':return {on:demoWishNudges.get(demo.course)!==false};
+    case 'groupSeedStatus':return {on:!demoSeedShut.has(demo.course)};
+    case 'groupSeedSwitch':b.on?demoSeedShut.delete(demo.course):demoSeedShut.add(demo.course);return {on:b.on};
     case 'groupWishNudgeSwitch':
       if(typeof b.on!=='boolean')throw Object.assign(new Error('請選擇開或關。'),{code:'invalid'});
       demoWishNudges.set(demo.course,b.on);return {on:b.on};
@@ -974,6 +976,7 @@ const VIEW={
       <h2>🌟 推薦</h2><div id="praiseStats"></div>
       <h2>📎 歷程補充（AI）</h2><div id="notesSettings"></div>
       <h2>許願樹群組提醒</h2><div id="wishNudgeSettings"></div>
+      <div id="seedSettings"></div>
       <h2>這堂課的設定</h2>
       <form class="card" id="setForm" novalidate>
         <label class="f" for="gname" style="margin-top:0">群組名稱</label>
@@ -997,7 +1000,7 @@ const VIEW={
       <h2>OpenAI 花費</h2><div id="openAiSettings"></div>
       <h2>系統</h2><div class="card"><span class="num">備份機器人 ${esc(S.info.version)}</span>
         <p class="hint">詳細狀態請在和機器人的私聊點狀態列左側，或輸入 //狀態。</p></div>`;
-    const scheduleLoaded=loadSchedule($('scheduleSettings'));loadOpenAi($('openAiSettings'));loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadNotes($('notesSettings'));loadWishNudge($('wishNudgeSettings'));
+    const scheduleLoaded=loadSchedule($('scheduleSettings'));loadOpenAi($('openAiSettings'));loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadNotes($('notesSettings'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));
     const box=$('courses');skeleton(box,[56,56]);
     try{
       const courses=await api('courses');if($('courses')!==box)return;
@@ -1387,7 +1390,7 @@ async function boot(tab){
 </script>
 <script src="roll.js?v=2538b4e2fb"></script>
 <script src="wish.js?v=9a96171f13"></script>
-<script src="seed.js?v=0a0e371ff6"></script>
+<script src="seed.js?v=802a768c9f"></script>
 <script src="mail.js?v=7ad7cb8d7e"></script>
 <script src="hand.js?v=cda203e7ee"></script>
 <script>boot();</script>
