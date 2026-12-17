@@ -18,6 +18,7 @@
 <div class="demo" id="demo" role="note" hidden>示範模式・假資料，不會真的傳送任何訊息</div>
 <div class="demo" id="preview" role="note" hidden>以學生身分預覽中：老師功能已關閉，資料是你自己的。學生看不到這個畫面。<button type="button" class="linkbtn" id="unpreview">回到老師畫面</button></div>
 <header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1></header>
+<section class="todos" id="termWelcome" aria-labelledby="termWelcomeTitle" hidden></section>
 <section class="todos" id="todos" aria-labelledby="todosTitle" hidden></section>
 <section class="todos" id="hwTodos" aria-labelledby="hwTodosTitle" hidden></section>
 <div class="wish-notice" id="wishNotice" role="status" hidden></div>
@@ -88,7 +89,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','hwList','hwOpen','termStatus'].includes(action);
+  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -105,7 +106,7 @@ async function realApi(action,body={}){
   };
   for(let attempt=0;attempt<(readOnly?3:1);attempt++){
     if(readOnly&&navigator.onLine===false)await waitForOnline();
-    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart'].includes(action)?270000:readOnly?30000:40000);
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart','termSetupSave','termClose','termSeeds','termDelete'].includes(action)?270000:readOnly?30000:40000);
     let fetching=true,failure;
     try{
       // text/plain keeps this a "simple" request: GAS web apps cannot answer a CORS preflight.
@@ -233,14 +234,14 @@ async function demoApi(action,b={}){
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
   if(action.startsWith('mail')&&typeof demoMail==='function')return demoMail(action,b);
-  const newTerm=typeof demoTermState==='function'&&demoTermState(),fake=newTerm?[]:FAKE;
+  const newTerm=typeof demoTermState==='function'&&demoTermState()?.cutover,fake=newTerm?[]:FAKE;
   const roster=typeof demoTermRoster==='function'?demoTermRoster():DEMO_PEOPLE.map((who,i)=>({person:i+3,who}));
   // Students never get a hidden note; nobody gets one while 歷程補充 is off.
   const pub=({...r})=>{if(r.notes){const n=demoNotes.on?r.notes.map(x=>({...x,off:demoNotes.hidden.has(x.key)})).filter(x=>(demo.teacher&&!b.asStudent)||!x.off):[];
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,version:'示範',mail:true,hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
+      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
       todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
       praise:{teacher:1,peers:3,givers:2,left:demo.teacher&&!b.asStudent?null:demo.praiseLeft}};}
@@ -359,7 +360,7 @@ function greeting(){const h=new Date(Date.now()+8*3600e3).getUTCHours();
   return h>=5&&h<11?'早安！睡醒了沒？☀️':h>=11&&h<14?'吃飽了嗎？🍱':h>=14&&h<18?'午安～要有精神喔 💪':h>=18&&h<23?'晚安～今天辛苦了 🌙':'這麼晚還沒睡喔？🦉';}
 function header(){$('course').textContent=S.info.course;document.title=S.info.course+'・課堂頁面';
   const t=asTeacher();document.body.classList.toggle('student',!t);
-  $('who').textContent=t?'老師檢視':(S.info.nickname||'尚未設定暱稱')+'（你）・'+greeting();$('preview').hidden=!S.preview;todos();}
+  $('who').textContent=t?'老師檢視':(S.info.nickname||'尚未設定暱稱')+'（你）・'+greeting();$('preview').hidden=!S.preview;todos();if(typeof termWelcome==='function')termWelcome();}
 // 下次要做的事: what the teacher confirmed from a 課堂縮影 (src/todo.js), soonest first, above every tab.
 // Each goes away by itself once the class it is due by ends.
 const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/${t.getUTCDate()}（${'日一二三四五六'[t.getUTCDay()]}）`;};
@@ -1395,9 +1396,9 @@ async function boot(tab){
 }
 </script>
 <script src="roll.js?v=13fae98d01"></script>
-<script src="wish.js?v=9a96171f13"></script>
+<script src="wish.js?v=57072c97a8"></script>
 <script src="seed.js?v=802a768c9f"></script>
-<script src="term.js?v=2e3cfcc801"></script>
+<script src="term.js?v=3a7af4c3cf"></script>
 <script src="mail.js?v=7ad7cb8d7e"></script>
 <script src="hand.js?v=cda203e7ee"></script>
 <script>boot();</script>
