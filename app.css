@@ -409,3 +409,9 @@ body.staging{overflow:hidden}
 @media (max-width:700px){.seed-scene{flex-direction:column;align-items:center;padding:0 var(--s5)}.seed-scene svg{flex:0 1 30%;order:2}.seed-say{flex:1 1 auto;width:100%;align-self:auto}}
 @media (prefers-reduced-motion:reduce){.seed-ground i{animation:none}}
 #seedSettings h2{margin-top:var(--s5)}
+
+/* Keep the live class notice visible above every tab, including roll call. */
+.break-notice{background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:var(--radius);padding:12px 16px;width:min(608px,calc(100% - 32px));margin:var(--s4) auto 0;font-size:15px}
+.break-notice p{margin:0;overflow-wrap:anywhere}.break-notice p+p{margin-top:4px}.break-notice p:last-child{font-weight:700;color:var(--ink)}
+.break-row{display:flex;justify-content:space-between;gap:12px;width:100%;padding:14px;background:var(--surface);color:inherit;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer}
+#breakSettings{scroll-margin-top:90px}#breakSettings summary{padding:12px 14px;cursor:pointer}

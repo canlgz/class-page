@@ -230,6 +230,8 @@ function demoTerm(action,b){
   demoLegacyImport(lastSeeds);
   demoTerms.set(demo.course,{terms,old,cutover:true,lastSeeds,lastTerm:terms.at(-1).code});
   demoMeeting().meet='';
+  // A new semester keeps the weekly rhythm but starts with no exceptions.
+  if(demoMeeting().schedule){const {breaks,...schedule}=demoMeeting().schedule;demoMeeting().schedule=schedule;}
   if(demo.lucky)demo.lucky={...demo.lucky,counted:0,winner:'',winners:[]};
   if(typeof DR!=='undefined'){DR.session=null;DR.pins=[];}
   if(typeof demoHwData==='function')demoHwData().length=0;

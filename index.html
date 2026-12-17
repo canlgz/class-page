@@ -11,13 +11,14 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=4b2912d92e">
+<link rel="stylesheet" href="app.css?v=ebba38da14">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
 <div class="demo" id="demo" role="note" hidden>示範模式・假資料，不會真的傳送任何訊息</div>
 <div class="demo" id="preview" role="note" hidden>以學生身分預覽中：老師功能已關閉，資料是你自己的。學生看不到這個畫面。<button type="button" class="linkbtn" id="unpreview">回到老師畫面</button></div>
 <header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1></header>
+<section class="break-notice" id="breakNotice" hidden></section>
 <section class="todos" id="termWelcome" aria-labelledby="termWelcomeTitle" hidden></section>
 <section class="todos" id="todos" aria-labelledby="todosTitle" hidden></section>
 <section class="todos" id="hwTodos" aria-labelledby="hwTodosTitle" hidden></section>
@@ -230,7 +231,7 @@ async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
   if(action.startsWith('term')&&typeof demoTerm==='function')return demoTerm(action,b);
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
-  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind'].includes(action))
+  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
   if(action.startsWith('mail')&&typeof demoMail==='function')return demoMail(action,b);
@@ -242,6 +243,7 @@ async function demoApi(action,b={}){
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
       nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
+      breaks:demoMeeting().schedule?.breaks||{},notice:breakNotice(demoMeeting().schedule),
       todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
       praise:{teacher:1,peers:3,givers:2,left:demo.teacher&&!b.asStudent?null:demo.praiseLeft}};}
@@ -285,13 +287,19 @@ async function demoApi(action,b={}){
       if(!key){demo.openAi={set:false,masked:''};return demo.openAi;}
       if(!/^sk-admin-[A-Za-z0-9_-]{20,}$/.test(key))throw Object.assign(new Error('請貼上 OpenAI 的管理員金鑰，開頭是 sk-admin-。'),{code:'invalid'});
       demo.openAi={set:true,masked:key.slice(0,9)+'…'+key.slice(-4),usd:3.73};return demo.openAi;}
+    case 'breakSave':{
+      const meeting=demoMeeting(),breaks={...(meeting.schedule?.breaks||{})};
+      if(!meeting.schedule||monday(b.monday)!==b.monday||b.monday<monday(today)||b.monday>summaryDay(demo.week1||monday(taipei(-66)),(DEFAULT_SEMESTER_WEEKS-1)*7)||!['','off','self'].includes(b.kind))throw new Error('請選擇學期內的星期一與上課狀態');
+      if(b.kind)breaks[b.monday]={kind:b.kind,note:String(b.note||'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80)};else delete breaks[b.monday];
+      const {breaks:old,...base}=meeting.schedule;meeting.schedule={...base,...(Object.keys(breaks).length?{breaks}:{})};
+      return {schedule:meeting.schedule,notice:breakNotice(meeting.schedule)};}
     case 'scheduleSave':{
       const {day,start,end}=b,minutes=t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)?+t.slice(0,2)*60+ +t.slice(3):NaN;
       const duration=minutes(end)-minutes(start);
       if(!Number.isInteger(day)||day<1||day>7||!(duration>=30&&duration<=300))
         throw Object.assign(new Error('請選擇星期、開始和結束時間，上課長度須為 30 分鐘到 5 小時。'),{code:'invalid'});
       const meeting=demoMeeting();
-      meeting.schedule={day,start,end};
+      meeting.schedule={day,start,end,...(meeting.schedule?.breaks?{breaks:meeting.schedule.breaks}:{})};
       return {schedule:meeting.schedule,...(meeting.meet?{meet:meeting.meet,created:false}:demoCreateMeet(meeting))};
     }
     case 'meetSave':{const m=/^(?:https?:\/\/)?meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})(?:[/?#].*)?$/i.exec(String(b.url||'').trim());
@@ -365,7 +373,7 @@ function header(){$('course').textContent=S.info.course;document.title=S.info.co
 // Each goes away by itself once the class it is due by ends.
 const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/${t.getUTCDate()}（${'日一二三四五六'[t.getUTCDay()]}）`;};
 const todoDue=t=>/^\d+\/\d+$/.test(t.label)?todoDay(t.day):`${t.label}・${todoDay(t.day)}`;
-function todos(){if(typeof hwNotice==='function')hwNotice();const box=$('todos'),list=S.info.todos||[];box.hidden=!list.length;
+function todos(){paintBreakNotice();if(typeof hwNotice==='function')hwNotice();const box=$('todos'),list=S.info.todos||[];box.hidden=!list.length;
   box.innerHTML=list.length?`<h2 id="todosTitle">📌 下次要做的事</h2><ul>${list.map(t=>`<li><span>${esc(t.text)}</span><span class="due">${esc(todoDue(t))}</span></li>`).join('')}</ul>`:'';}
 function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'?(asTeacher()?'home':'me'):S.tab==='hand'&&!asTeacher()?'me':S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
 function skeleton(target=main,heights=[56,56,56,56]){target.setAttribute('aria-busy','true');target.innerHTML='<p class="sr">載入中</p>'+heights.map(h=>`<div class="sk" style="height:${h}px;margin-bottom:12px"></div>`).join('');}
@@ -440,15 +448,73 @@ const scheduleLabel=value=>value
   ?`每週${scheduleDays[value.day-1]} ${value.start}–${value.end}`
   :'還沒設定上課時間';
 // Show the next class in Taipei, keeping the overview and copied text in sync with the bot.
-function meetSessionLine(){
-  if(!S.schedule)return '';
-  const {day,start,end}=S.schedule,now=new Date(Date.now()+8*3600e3),stamp=now.toISOString();
+// Compute from calendar weeks so changing the class weekday keeps every exception.
+function breakSession(schedule){
+  if(!schedule)return null;
+  const {day,start,end}=schedule,now=new Date(Date.now()+8*3600e3),stamp=now.toISOString(),current=stamp.slice(0,10);
   let offset=(day%7-now.getUTCDay()+7)%7;
   if(offset===0&&stamp.slice(11,16)>=end)offset=7;
-  const date=summaryDay(stamp.slice(0,10),offset),[,m,d]=date.split('-').map(Number);
-  const w=week(date).slice(1),time=`${start}–${end}`;
-  const line=offset===0?`今天上課：${time}`:`本次上課：${m}/${d}（${scheduleDays[day-1]}）${time}`;
-  return line+(w&&+w<=S.semesterWeeks?`・第 ${w} 週`:'');
+  let date=summaryDay(current,offset);
+  while(schedule.breaks?.[monday(date)])date=summaryDay(date,7);
+  const skipped=[];
+  for(let m=monday(current);m<monday(date);m=summaryDay(m,7))if(schedule.breaks?.[m])skipped.push({monday:m,date:summaryDay(m,day-1),...schedule.breaks[m]});
+  return {date,start,end,skipped,today:date===current};
+}
+function breakNextLine(session){
+  const w=week(session.date).slice(1);
+  if(session.skipped.length&&S.info?.week1&&(!w||+w>(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)))return '這學期沒有下一次上課了';
+  return `下次上課：${todoDay(session.date)}${session.start}–${session.end}${w&&+w<=(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)?`・第 ${w} 週`:''}`;
+}
+function breakNotice(schedule){
+  const session=breakSession(schedule);if(!session?.skipped.length)return '';
+  const current=monday(taipei(0));
+  return session.skipped.map(item=>{
+    const prefix=item.monday===current?'本週 ':item.monday===summaryDay(current,7)?'下週 ':'';
+    const w=week(item.date).slice(1);
+    return `${prefix}${todoDay(item.date)}${!prefix&&w?`・第 ${w} 週`:''}${item.kind==='off'?'不上課':'改為自主探究，不集合上課'}${item.note?'：'+item.note:''}`;
+  }).concat(breakNextLine(session)).join('\n');
+}
+function paintBreakNotice(){
+  const box=$('breakNotice');if(!box)return;
+  const lines=(S.info?.notice||'').split('\n').filter(Boolean);box.hidden=!lines.length;
+  box.innerHTML=lines.map(line=>`<p>${esc(line)}</p>`).join('');
+}
+function updateBreaks(schedule,notice){
+  S.schedule=schedule;if(!S.info)return;S.info.breaks=schedule?.breaks||{};
+  S.info.notice=notice===undefined?breakNotice(schedule):notice;paintBreakNotice();paintBreakSettings();
+}
+function meetSessionLine(){
+  const session=breakSession(S.schedule);if(!session)return '';
+  if(session.skipped.length)return breakNotice(S.schedule);
+  const w=week(session.date).slice(1),time=`${session.start}–${session.end}`;
+  return (session.today?`今天上課：${time}`:`本次上課：${todoDay(session.date)}${time}`)+(w&&+w<=S.semesterWeeks?`・第 ${w} 週`:'');
+}
+function breakWeekLabel(w,detail=false){
+  const item=S.info.breaks?.[w.monday];if(!item)return '';
+  return `<span class="tag">${item.kind==='off'?'不上課':'自主探究'}</span>${detail&&item.note?`<p class="hint">${esc(item.note)}</p>`:''}`;
+}
+function paintBreakSettings(){
+  const box=$('breakSettings');if(!box||!asTeacher())return;
+  if(!S.schedule){box.innerHTML='<p class="hint">請先設定上課時間。</p>';return;}
+  const first=monday(taipei(0)),end=S.info.week1?summaryDay(S.info.week1,(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)*7):summaryDay(first,8*7),rows=[];
+  for(let m=first;m<end;m=summaryDay(m,7)){
+    const item=S.info.breaks?.[m];rows.push(`<button type="button" class="break-row" data-break-week="${esc(m)}"><span>${esc(week(m))}・${esc(todoDay(summaryDay(m,S.schedule.day-1)))}</span><b>${item?item.kind==='off'?'不上課':'自主探究':'照常上課'}</b></button>`);
+  }
+  box.innerHTML=rows.slice(0,6).join('')+(rows.length>6?`<details><summary>其餘 ${rows.length-6} 週</summary>${rows.slice(6).join('')}</details>`:'')+'<p class="hint">機器人不會主動在群組發訊息；要告訴同學，在群組打 //回顧 或 //線上。</p>';
+  if(S.breakScroll){S.breakScroll=false;box.scrollIntoView({block:'start'});}
+}
+function editBreak(m){
+  if(!asTeacher())return;
+  const item=S.info.breaks?.[m]||{},close=sheet(`<h3 id="sheetTitle">${esc(week(m))}・${esc(todoDay(summaryDay(m,S.schedule.day-1)))}</h3><form id="breakForm" novalidate><div role="radiogroup" aria-label="上課安排">${[['','照常上課',''],['off','不上課',''],['self','自主探究','不集合上課，同學自己進行']].map(([k,label,hint])=>`<label class="radio"><input type="radio" name="breakKind" value="${k}" ${k===(item.kind||'')?'checked':''}><span class="grow">${label}${hint?`<span class="meta">${hint}</span>`:''}</span></label>`).join('')}</div><label class="f" for="breakNote">給同學的說明（選填）</label><textarea class="t" id="breakNote" maxlength="80">${esc(item.note||'')}</textarea><p class="err" id="breakError" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-close>取消</button><button class="btn primary" type="submit">儲存</button></div></form>`);
+  // The dialog is outside main, so main's submit handler never sees this form.
+  const form=$('breakForm');
+  form.addEventListener('submit',e=>{e.preventDefault();busy(form.querySelector('[type=submit]'),async()=>{
+    try{
+      const r=await api('breakSave',{monday:m,kind:form.querySelector('[name=breakKind]:checked').value,note:$('breakNote').value});
+      updateBreaks(r.schedule,r.notice);if(r.todos){S.info.todos=r.todos;todos();}
+      close();toast('已更新上課安排');
+    }catch(error){const err=$('breakError');if(err){err.textContent=error.message;err.hidden=false;}}
+  });});
 }
 // Use the bot's plain Meet format when copying the link.
 function meetText(url){
@@ -456,9 +522,10 @@ function meetText(url){
   return `【線上上課】${S.info.course}\n${line?line+'\n':''}Google Meet：\n${url}`;
 }
 function meetCard(){
-  const editing=S.meetEdit||!S.meet,next=meetSessionLine();
+  // The skipped weeks are already in the notice above every tab: only the next class here.
+  const session=breakSession(S.schedule),editing=S.meetEdit||!S.meet,next=session?.skipped.length?breakNextLine(session):meetSessionLine();
   const createLabel=S.meet?'重新產生會議連結':'產生會議連結';
-  return `<section id="meetCard"><h2>Google Meet</h2>${next?`<p><strong>${esc(next)}</strong></p>`:''}<p class="hint">${esc(scheduleLabel(S.schedule))}
+  return `<section id="meetCard"><h2>Google Meet</h2>${next?`<p><strong>${esc(next)}</strong>${asTeacher()?'<button type="button" class="linkbtn" data-breakopen>這週不上課？</button>':''}</p>`:''}<p class="hint">${esc(scheduleLabel(S.schedule))}
     ${S.schedule?'':'<button type="button" class="linkbtn meet-schedule-link" data-scheduleopen>設定上課時間</button>'}</p>${editing
     ?`<form class="card" id="meetForm" novalidate>
         <label class="f" for="meetUrl" style="margin-top:0">Google Meet 會議連結</label>
@@ -618,6 +685,7 @@ async function loadSchedule(box){
   skeleton(box,[135]);
   try{
     const {schedule,suggestion}=await api('schedule');if($('scheduleSettings')!==box)return;
+    updateBreaks(schedule);
     const value=schedule||suggestion||{};
     box.removeAttribute('aria-busy');
     box.innerHTML=`<form class="card" id="scheduleForm">
@@ -812,7 +880,7 @@ function summaryCard(w){
 
 function summaryDetail(w){
   const tab=SUMMARY_TABS.some(([id])=>id===S.summaryTab)?S.summaryTab:'talk';
-  return `<section class="card summary-card">${summaryHeader(w)}${summaryState(w)}
+  return `<section class="card summary-card">${summaryHeader(w)}${breakWeekLabel(w,true)}${summaryState(w)}
     <div class="summary-tabs" role="tablist" aria-label="摘要內容">${SUMMARY_TABS.map(([id,label])=>
       `<button type="button" role="tab" id="summaryTab-${id}" aria-selected="${id===tab}" aria-controls="summaryPanel" data-summary-tab="${id}">${label}</button>`).join('')}</div>
     <div id="summaryPanel" role="tabpanel" aria-labelledby="summaryTab-${tab}" class="summary-panel">
@@ -849,7 +917,7 @@ function summaryScreen(){
   if(view==='weeks'){
     main.innerHTML=returnButton('home',asTeacher()?'返回總覽':'返回本週')+`<h2 class="summary-list-title">各週摘要</h2>
       <div class="summary-weeks">${weeks.map(w=>`<button type="button" class="tile summary-week" data-summary-view="${esc(w.monday)}">
-          <span class="summary-heading"><strong>${esc(w.w)}</strong><span class="hint num">${esc(w.range)}・${w.stats.messages} 則</span>${summaryLive(w)?summaryProgress():''}</span>
+          <span class="summary-heading"><strong>${esc(w.w)}</strong>${breakWeekLabel(w)}<span class="hint num">${esc(w.range)}・${w.stats.messages} 則</span>${summaryLive(w)?summaryProgress():''}</span>
           <span class="summary-week-line">${w.summary?esc(w.summary.headline):w.low?'少於 '+minMessages+' 則，直接列出':configured||!asTeacher()?'摘要尚未產生':'尚未設定 OpenAI 金鑰'}</span>
           ${w.summary&&w.summary.pending.length?`<span class="tag summary-role wait">還沒有人回應・${w.summary.pending.length}</span>`:''}</button>`).join('')}</div>`;
     return;
@@ -976,7 +1044,7 @@ const VIEW={
   },
   async set(){
     main.innerHTML=`<h2>切換課程</h2><div id="courses"></div>
-      <h2>上課時間</h2><div id="scheduleSettings"></div>
+      <h2>上課時間</h2><div id="scheduleSettings"></div><h2>停課／自主探究</h2><div id="breakSettings"></div>
       <h2>🍀 幸運號碼</h2><div id="luckySettings"></div>
       <h2>🌟 推薦</h2><div id="praiseStats"></div>
       <h2>📎 歷程補充（AI）</h2><div id="notesSettings"></div>
@@ -1191,6 +1259,8 @@ main.addEventListener('click',async e=>{
     return;
   }
   if('meetshare' in d){meetShareDialog();return;}
+  if('breakWeek' in d){editBreak(d.breakWeek);return;}
+  if('breakopen' in d){if(!asTeacher())return;S.breakScroll=true;$('tabs').querySelector('[data-tab="set"]').click();return;}
   if('scheduleopen' in d){$('tabs').querySelector('[data-tab="set"]').click();return;}
   if('luckyswitch' in d){
     const on=d.luckyswitch==='on';
@@ -1322,7 +1392,7 @@ main.addEventListener('submit',e=>{
     return busy(btn,async()=>{
       try{
         const r=await api('scheduleSave',schedule);if($('scheduleForm')!==form)return;
-        S.schedule=r.schedule;S.meet=r.meet;
+        updateBreaks(r.schedule);S.meet=r.meet;
         $('scheduleSuggestion').hidden=true;
         status.textContent=r.created?'已儲存，並建立這門課固定的會議連結':'已儲存';
         status.hidden=false;
@@ -1398,7 +1468,7 @@ async function boot(tab){
 <script src="roll.js?v=13fae98d01"></script>
 <script src="wish.js?v=57072c97a8"></script>
 <script src="seed.js?v=802a768c9f"></script>
-<script src="term.js?v=3a7af4c3cf"></script>
+<script src="term.js?v=df1bf112b9"></script>
 <script src="mail.js?v=7ad7cb8d7e"></script>
 <script src="hand.js?v=cda203e7ee"></script>
 <script>boot();</script>
