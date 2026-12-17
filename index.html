@@ -20,6 +20,7 @@
 <header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1></header>
 <section class="break-notice" id="breakNotice" hidden></section>
 <section class="todos" id="termWelcome" aria-labelledby="termWelcomeTitle" hidden></section>
+<section class="todos" id="memberNotice" aria-labelledby="memberNoticeTitle" hidden></section>
 <section class="todos" id="todos" aria-labelledby="todosTitle" hidden></section>
 <section class="todos" id="hwTodos" aria-labelledby="hwTodosTitle" hidden></section>
 <div class="wish-notice" id="wishNotice" role="status" hidden></div>
@@ -90,7 +91,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
+  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -231,9 +232,10 @@ async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
   if(action.startsWith('term')&&typeof demoTerm==='function')return demoTerm(action,b);
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
-  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind'].includes(action))
+  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind','members','membersAsk','memberMark'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
+  if(action.startsWith('member')&&typeof demoMember==='function')return demoMember(action,b);
   if(action.startsWith('mail')&&typeof demoMail==='function')return demoMail(action,b);
   const newTerm=typeof demoTermState==='function'&&demoTermState()?.cutover,fake=newTerm?[]:FAKE;
   const roster=typeof demoTermRoster==='function'?demoTermRoster():DEMO_PEOPLE.map((who,i)=>({person:i+3,who}));
@@ -242,7 +244,7 @@ async function demoApi(action,b={}){
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
+      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
       breaks:demoMeeting().schedule?.breaks||{},notice:breakNotice(demoMeeting().schedule),
       todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
@@ -370,7 +372,7 @@ function greeting(){const h=new Date(Date.now()+8*3600e3).getUTCHours();
   return h>=5&&h<11?'早安！睡醒了沒？☀️':h>=11&&h<14?'吃飽了嗎？🍱':h>=14&&h<18?'午安～要有精神喔 💪':h>=18&&h<23?'晚安～今天辛苦了 🌙':'這麼晚還沒睡喔？🦉';}
 function header(){$('course').textContent=S.info.course;document.title=S.info.course+'・課堂頁面';
   const t=asTeacher();document.body.classList.toggle('student',!t);
-  $('who').textContent=t?'老師檢視':(S.info.nickname||'尚未設定暱稱')+'（你）・'+greeting();$('preview').hidden=!S.preview;todos();if(typeof termWelcome==='function')termWelcome();}
+  $('who').textContent=t?'老師檢視':(S.info.nickname||'尚未設定暱稱')+'（你）・'+greeting();$('preview').hidden=!S.preview;todos();if(typeof termWelcome==='function')termWelcome();if(typeof memberNotice==='function')memberNotice();}
 // 下次要做的事: what the teacher confirmed from a 課堂縮影 (src/todo.js), soonest first, above every tab.
 // Each goes away by itself once the class it is due by ends.
 const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/${t.getUTCDate()}（${'日一二三四五六'[t.getUTCDay()]}）`;};
@@ -1010,6 +1012,7 @@ const VIEW={
   },
   me(){
     main.innerHTML=`${typeof hwEntry==='function'?hwEntry():''}${typeof wishEntry==='function'?wishEntry():''}<h2>我在這堂課的紀錄</h2><div id="luckyMine"></div><div id="stats"></div><div id="list" style="margin-top:16px"></div>
+      ${typeof memberEntry==='function'?memberEntry():''}
       ${nickForm()}
       ${typeof mailEntry==='function'?mailEntry():''}
       <h2>戳戳老師</h2>
@@ -1021,7 +1024,7 @@ const VIEW={
         <button class="btn primary block" style="margin-top:12px" type="submit">${ic('send')}送出</button>
       </form>
       <div id="pokeMine"></div>`;
-    pokeMine();
+    pokeMine();if(typeof memberReady==='function')memberReady();
     // The records above load later and push the poke box down; arriving from 私下戳戳老師 (the poke
     // box still focused), bring it back into view once they are in.
     Promise.allSettled([typeof mailLoad==='function'?mailLoad():null,luckyMine(),stats(),fillList($('list'),{mine:true},'你在這堂課還沒有被備份到的訊息。在群組傳一則訊息後再回來看看。')])
@@ -1044,12 +1047,14 @@ const VIEW={
           ${o.week.map(w=>`<div class="${w.day===today?'today':''}"><span class="num">${w.count}</span><i style="height:${Math.round(w.count/max*80)}%"></i><span class="num">${+w.day.slice(8)}日</span></div>`).join('')}</div>
           <p class="hint">綠色是今天。包含訊息與上傳。</p></div>
         ${typeof mailTeacherEntry==='function'?mailTeacherEntry():''}
+        ${typeof memberTeacherEntry==='function'?memberTeacherEntry():''}
         <h2>參與名單</h2>
         ${o.roster.length?`<ul class="list">${o.roster.map(s=>`<li><button type="button" class="rowbtn" data-person="${s.person}" data-name="${esc(s.who)}">
           <div class="grow"><div><b>${esc(s.who)}</b></div><div class="meta"><span class="num">訊息 ${s.messages}</span><span class="num">檔案 ${s.files}</span><span class="num">最後 ${when(s.last)}</span></div></div>
           <span style="color:var(--ink-2);font-size:13px">看紀錄 ›</span></button></li>`).join('')}</ul>
           <p class="hint">只列出這學期（W1 之後）在群組發言過的人。</p>`:empty('還沒有學生在這個群組發言。')}`;
       if(typeof mailTeacherReady==='function')mailTeacherReady();
+      if(typeof memberTeacherLoad==='function')memberTeacherLoad();
       loadSummary(mine);
     }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');main.innerHTML=problem(error,'view');}
   },
@@ -1473,7 +1478,7 @@ async function boot(tab){
     // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
     if(S.info.teacher&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
-    if(S.preview&&typeof wishRefreshInfo==='function'){const preview=await api('init');S.info.wish=preview.wish;S.info.hw=preview.hw;}
+    if(S.preview&&typeof wishRefreshInfo==='function'){const preview=await api('init');S.info.wish=preview.wish;S.info.hw=preview.hw;S.info.member=preview.member;}
     const teacherView=S.info.teacher&&!S.preview,own=TABS[teacherView?'teacher':'student'].map(t=>t[0]);
     const toNick=!tab&&asked==='me'&&teacherView;
     S.tab=tab||(asked==='wish'?'wish':asked==='hand'&&S.info.hw?'hand':toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
@@ -1492,7 +1497,8 @@ async function boot(tab){
 <script src="seed.js?v=802a768c9f"></script>
 <script src="term.js?v=df1bf112b9"></script>
 <script src="mail.js?v=7ad7cb8d7e"></script>
-<script src="hand.js?v=cda203e7ee"></script>
+<script src="hand.js?v=7929cdb8a3"></script>
+<script src="members.js?v=f89b0dad0e"></script>
 <script>boot();</script>
 </body>
 </html>

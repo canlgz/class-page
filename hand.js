@@ -14,7 +14,7 @@ function hwGo(url){if(DEMO)toast('示範模式：正式版會在雲端硬碟打�
 
 // ---------- the ways in ----------
 function hwNotice(){
-  const box=$('hwTodos'),list=S.info.hw&&!asTeacher()&&S.info.hw.todo||[];if(!box)return;box.hidden=!list.length||S.tab==='hand';
+  const box=$('hwTodos'),list=S.info.hw&&!asTeacher()&&S.info.hw.todo||[];if(!box)return;box.hidden=!list.length||S.tab==='hand'||S.info.member?.need==='out';
   box.innerHTML=box.hidden?'':`<h2 id="hwTodosTitle" style="display:flex;justify-content:space-between;align-items:center">📤 還沒交的作業<button type="button" class="linkbtn" id="hwEnter" style="min-height:44px">去交作業 ›</button></h2><ul>${list.map(h=>`<li><span>${esc(h.title)}</span><span class="due">${h.over?'已截止，可補交':esc(hwDue(h))+' 截止'}</span></li>`).join('')}</ul>`;
   if(!box.hidden)$('hwEnter').addEventListener('click',hwEnter);
 }
@@ -22,7 +22,7 @@ function hwEnter(){S.tab='hand';render();main.focus({preventScroll:true});}
 const hwEntry=()=>S.info.hw?`<button type="button" class="card wish-entry" data-hw-enter aria-label="開啟作業"><span class="wish-entry-icon" aria-hidden="true">📤</span><span class="grow"><b>作業</b><span class="hint" style="display:block">${(S.info.hw.todo||[]).length?`還有 ${S.info.hw.todo.length} 份沒交`:'上傳作業、看自己交了什麼'}</span></span><span aria-hidden="true">›</span></button>`:'';
 async function hwRefreshInfo(){
   const info=S.info,preview=S.preview;
-  try{const next=await api('init');if(S.info!==info||S.preview!==preview)return;S.info.hw=next.hw;hwNotice();if(S.tab==='me')render();}catch(error){}
+  try{const next=await api('init');if(S.info!==info||S.preview!==preview)return;S.info.hw=next.hw;S.info.member=next.member;hwNotice();if(typeof memberNotice==='function')memberNotice();if(S.tab==='me')render();}catch(error){}
 }
 // After handing in or taking back, the strip follows without asking the server again.
 function hwCount(){S.info.hw={todo:H.list.filter(h=>h.takes&&!h.done&&(!h.over||(Date.parse(today)-Date.parse(h.due.day))/864e5<=14)).map(h=>({id:h.id,title:h.title,due:h.due,over:h.over})).reverse()};hwNotice();}
@@ -101,7 +101,7 @@ function hwRemind(h){
       const r=await api('hwRemind',{id:h.id,people:picked()});close();
       toast(`已提醒 ${r.mailed+r.lined} 位同學`);
       if(r.unreached.length)sheet(`<h3 id="sheetTitle">有 ${r.unreached.length} 位沒有提醒到</h3><p>${r.unreached.map(esc).join('、')}</p>
-        <p class="hint">他們沒有設定信箱，LINE 私訊也送不到（還沒加機器人好友，或這個月的額度用完了）。</p><div class="row"><button type="button" class="btn" data-close>知道了</button></div>`);
+        <p class="hint">他們可能還沒有填信箱，所以通知不到。可以請他們在課堂頁「我的」填上信箱。</p><div class="row"><button type="button" class="btn" data-close>知道了</button></div>`);
       if(S.tab==='hand')VIEW.hand();
     }catch(error){if(err.isConnected){err.textContent=error.message;err.hidden=false;}}
   }));
