@@ -477,15 +477,16 @@ function breakSession(schedule){
 function breakNextLine(session){
   const w=week(session.date).slice(1);
   if(session.skipped.length&&S.info?.week1&&(!w||+w>(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)))return '這學期沒有下一次上課了';
-  return `${session.today?'今天上課':'下次上課'}：${todoDay(session.date)}${session.start}–${session.end}${w&&+w<=(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)?`・第 ${w} 週`:''}${session.changed?`（改時間，平常 ${session.changed.start}–${session.changed.end}）`:''}`;
+  return `${session.today?'今天上課':'下次上課'}：${todoDay(session.date)}${session.start}–${session.end}${w&&+w<=(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)?`・第 ${w} 週`:''}${session.changed?`（改時間，平常 ${session.changed.start}–${session.changed.end}）${session.changed.note?'：'+session.changed.note:''}`:''}`;
 }
 function breakNotice(schedule){
   const session=breakSession(schedule);if(!session)return '';
   const current=monday(taipei(0)),items=[...session.skipped],seen=new Set(items.map(i=>i.monday));
   const add=m=>{const item=breakItem(schedule,m);if(!item)return null;if(!seen.has(m)){items.push({monday:m,date:summaryDay(m,schedule.day-1),...item});seen.add(m);}return item;};
-  if(session.changed)add(monday(session.date));
-  for(let m=summaryDay(current,7);;m=summaryDay(m,7)){const item=add(m);if(!item||item.kind==='time')break;}
-  if(!items.length)return '';
+  // A changed time of the next class is said once, on the last line.
+  const next=session.changed?monday(session.date):'';
+  for(let m=summaryDay(current,7);m!==next;m=summaryDay(m,7)){const item=add(m);if(!item||item.kind==='time')break;}
+  if(!items.length&&!session.changed)return '';
   return items.sort((a,b)=>a.monday<b.monday?-1:1).map(item=>{
     const prefix=item.monday===current?'本週 ':item.monday===summaryDay(current,7)?'下週 ':'';
     const w=week(item.date).slice(1);
