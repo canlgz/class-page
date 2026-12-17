@@ -450,6 +450,8 @@ const DR={layouts:{a:{name:'台達館 105',rows:['L0PPP0T','1110111','1110111','
 })();
 function demoRoll(action,b){
   const teacher=demo.teacher&&!b.asStudent,me=demo.nick,s=DR.session,open=!!s&&!s.closed&&Date.now()<s.end;
+  const newTerm=typeof demoTermState==='function'&&demoTermState();
+  const roster=typeof demoTermRoster==='function'?demoTermRoster().map(p=>p.who):DEMO_PEOPLE;
   const person=who=>{const i=DEMO_PEOPLE.indexOf(who);return i<0?null:i+3;};
   const fail=(code,text)=>{throw Object.assign(new Error(text),{code});};
   const state=()=>{
@@ -458,7 +460,7 @@ function demoRoll(action,b){
     if(!teacher)return st;
     if(cur&&cur.code)st.code=cur.code;
     return Object.assign(st,{pins:DR.pins.map(p=>({seat:p.seat,who:p.who,person:person(p.who),time:p.time})),
-      absent:DEMO_PEOPLE.filter(w=>!DR.pins.some(p=>p.who===w)).map(w=>({person:person(w),who:w})),
+      absent:roster.filter(w=>!DR.pins.some(p=>p.who===w)).map(w=>({person:person(w),who:w})),
       drawn:cur?DR.pins.filter(p=>cur.drawn.includes(p.who)).map(p=>p.seat):[],
       last:cur&&cur.last&&DR.pins.find(p=>p.who===cur.last)?{seat:DR.pins.find(p=>p.who===cur.last).seat,who:cur.last}:null,
       layouts:Object.entries(DR.layouts).map(([id,l])=>({id,name:l.name,rows:l.rows,labels:l.labels||{}})),defaultLayout:DR.def});
@@ -481,10 +483,10 @@ function demoRoll(action,b){
     case 'rollReset':s.drawn=[];s.last=null;return state();
     case 'rollAssign':{const who=DEMO_PEOPLE[b.person-3];if(b.seat==='')DR.pins=DR.pins.filter(p=>p.who!==who);
       else if(s.layout.online){if(!DR.pins.some(p=>p.who===who))put(who,next(),'10:09 老師');}else put(who,b.seat,'10:09 老師');return state();}
-    case 'rollHistory':{const past=[{day:taipei(-7),key:'10:02',week:week(taipei(-7)),layout:'台達館 105',count:5},{day:taipei(-14),key:'10:01',week:week(taipei(-14)),layout:'台達館 105',count:6}];
+    case 'rollHistory':{const past=newTerm?[]:[{day:taipei(-7),key:'10:02',week:week(taipei(-7)),layout:'台達館 105',count:5},{day:taipei(-14),key:'10:01',week:week(taipei(-14)),layout:'台達館 105',count:6}];
       const sessions=DR.session?[{day:DR.session.day,key:DR.session.key,week:week(DR.session.day),layout:DR.session.layout.name,count:DR.pins.length},...past]:past;
       return {total:sessions.length,sessions,
-      people:DEMO_PEOPLE.map((who,i)=>({person:i+3,who,count:[3,3,2,3,1,2][i]})).sort((x,y)=>x.count-y.count)};}
+      people:roster.map(who=>({person:person(who),who,count:newTerm?DR.pins.filter(p=>p.who===who).length:[3,3,2,3,1,2][person(who)-3]})).sort((x,y)=>x.count-y.count)};}
     case 'layoutSave':{const id=b.id&&DR.layouts[b.id]?b.id:'n'+(DR.n++);DR.layouts[id]={name:b.name,rows:b.rows,labels:b.labels||{}};
       let synced=null;
       if(DR.session&&!DR.session.layout.online&&DR.def===id){DR.session.layout=DR.layouts[id];

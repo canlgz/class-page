@@ -88,7 +88,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','hwList','hwOpen'].includes(action);
+  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','hwList','hwOpen','termStatus'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -105,7 +105,7 @@ async function realApi(action,body={}){
   };
   for(let attempt=0;attempt<(readOnly?3:1);attempt++){
     if(readOnly&&navigator.onLine===false)await waitForOnline();
-    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind'].includes(action)?270000:readOnly?30000:40000);
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart'].includes(action)?270000:readOnly?30000:40000);
     let fetching=true,failure;
     try{
       // text/plain keeps this a "simple" request: GAS web apps cannot answer a CORS preflight.
@@ -227,21 +227,24 @@ function demoSummaries(){
 }
 async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
+  if(action.startsWith('term')&&typeof demoTerm==='function')return demoTerm(action,b);
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
   if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
   if(action.startsWith('mail')&&typeof demoMail==='function')return demoMail(action,b);
+  const newTerm=typeof demoTermState==='function'&&demoTermState(),fake=newTerm?[]:FAKE;
+  const roster=typeof demoTermRoster==='function'?demoTermRoster():DEMO_PEOPLE.map((who,i)=>({person:i+3,who}));
   // Students never get a hidden note; nobody gets one while 歷程補充 is off.
   const pub=({...r})=>{if(r.notes){const n=demoNotes.on?r.notes.map(x=>({...x,off:demoNotes.hidden.has(x.key)})).filter(x=>(demo.teacher&&!b.asStudent)||!x.off):[];
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
       nickname:demo.nick,teacher:demo.teacher,version:'示範',mail:true,hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
-      todos:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
-    case 'me':{const m=FAKE.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:{day:m[0].day,time:m[0].time},
+      todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
+    case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
       praise:{teacher:1,peers:3,givers:2,left:demo.teacher&&!b.asStudent?null:demo.praiseLeft}};}
-    case 'praise':{const r=FAKE.find(x=>x.row===b.row);
+    case 'praise':{const r=fake.find(x=>x.row===b.row);
       if(!r||!r.canStar)throw Object.assign(new Error(r&&r.mine?'不能推薦自己的留言。':'這則留言不能推薦。'),{code:'invalid'});
       const teacher=demo.teacher&&!b.asStudent;
       if(b.on===false){if(r.starred){r.starred=false;r.star--;if(teacher)r.starT--;else demo.praiseLeft=Math.min(3,demo.praiseLeft+1);}
@@ -251,17 +254,17 @@ async function demoApi(action,b={}){
       return {row:r.row,star:r.star,starred:true,starPage:true,left:teacher?null:demo.praiseLeft};}
     case 'praiseStats':return {daily:3,people:[['王子晴',2,4,3],['林柏宇',1,2,2],['陳語彤',1,3,2],['張家豪',0,1,1]].map(([who,teacher,peers,givers])=>({who,teacher,peers,givers}))};
     case 'luckyMine':return {on:true,today:true,goal:3,done:1,chars:40,target:72,half:36,fresh:false,reached:false,resting:false,counted:7,passing:false,won:false,mine:false,inClass:true};
-    case 'file':return {name:FAKE.find(r=>r.row===b.row).text,url:''};
-    case 'overview':{const t=FAKE.filter(r=>r.day===today);
-      return {today:{messages:t.filter(r=>!r.upload).length,uploads:t.filter(r=>r.upload).length,people:new Set(t.map(r=>r.who)).size,last:t[0].time},
-        week:[-6,-5,-4,-3,-2,-1,0].map(d=>({day:taipei(d),count:FAKE.filter(r=>r.day===taipei(d)).length})),
+    case 'file':return {name:fake.find(r=>r.row===b.row).text,url:''};
+    case 'overview':{const t=fake.filter(r=>r.day===today);
+      return {today:{messages:t.filter(r=>!r.upload).length,uploads:t.filter(r=>r.upload).length,people:new Set(t.map(r=>r.who)).size,last:t[0]?.time||null},
+        week:[-6,-5,-4,-3,-2,-1,0].map(d=>({day:taipei(d),count:fake.filter(r=>r.day===taipei(d)).length})),
         meet:demoMeeting().meet,schedule:demoMeeting().schedule,semesterWeeks:DEFAULT_SEMESTER_WEEKS,
-        roster:DEMO_PEOPLE.map((who,i)=>{const a=FAKE.filter(r=>r.who===who);return {person:i+3,who,messages:a.filter(r=>!r.upload).length,files:a.filter(r=>r.upload).length,last:a[0]?{day:a[0].day,time:a[0].time}:null};})
+        roster:roster.map(({who,person})=>{const a=fake.filter(r=>r.who===who);return {person,who,messages:a.filter(r=>!r.upload).length,files:a.filter(r=>r.upload).length,last:a[0]?{day:a[0].day,time:a[0].time}:null};})
           .sort((x,y)=>y.messages+y.files-x.messages-x.files)};}
-    case 'handin':{const done=[],missing=[];DEMO_PEOPLE.forEach((who,i)=>{const r=FAKE.find(x=>x.who===who&&x.upload&&x.day>=b.from&&x.day<=b.to);
-      r?done.push({person:i+3,who,file:r.text,day:r.day,time:r.time}):missing.push({person:i+3,who});});return {from:b.from,to:b.to,done,missing};}
-    case 'courses':return DEMO_COURSES.map(c=>({code:c[0],name:c[0]==='a'?demo.name:c[1],current:c[0]===demo.course,last:{day:taipei(c[2]),time:c[3]}}));
-    case 'nickname':if(String(b.name).trim().length<2)throw Object.assign(new Error('暱稱至少要兩個字。'),{code:'invalid'});{const old=demo.nick;demo.nick=b.name.trim();FAKE.forEach(r=>{if(r.mine)r.who=demo.nick;});DEMO_PEOPLE[0]=demo.nick;return {nickname:demo.nick,records:FAKE.filter(r=>r.mine).length*(old!==demo.nick),replies:0};}
+    case 'handin':{const done=[],missing=[];roster.forEach(({who,person})=>{const r=fake.find(x=>x.who===who&&x.upload&&x.day>=b.from&&x.day<=b.to);
+      r?done.push({person,who,file:r.text,day:r.day,time:r.time}):missing.push({person,who});});return {from:b.from,to:b.to,done,missing};}
+    case 'courses':return DEMO_COURSES.map(c=>({code:c[0],name:c[0]==='a'?demo.name:c[1],current:c[0]===demo.course,last:typeof demoTerms!=='undefined'&&demoTerms.has(c[0])?null:{day:taipei(c[2]),time:c[3]}}));
+    case 'nickname':if(String(b.name).trim().length<2)throw Object.assign(new Error('暱稱至少要兩個字。'),{code:'invalid'});{const old=demo.nick;demo.nick=b.name.trim();fake.forEach(r=>{if(r.mine)r.who=demo.nick;});DEMO_PEOPLE[0]=demo.nick;return {nickname:demo.nick,records:fake.filter(r=>r.mine).length*(old!==demo.nick),replies:0};}
     case 'poke':demo.pokes=[{text:String(b.text).trim(),day:taipei(0),time:'10:05',replies:[]},...(demo.pokes||[])];return {sent:true};
     case 'pokeMine':return {pokes:demo.pokes||(demo.pokes=[{text:'老師，下週的報告可以晚一天交嗎？',day:taipei(-2),time:'21:14',replies:[{text:'可以，週四中午前傳到群組就好。',day:taipei(-1),time:'08:30'}]}])};
     case 'saveSettings':if(b.name!=null)demo.name=b.name;if(b.forward!=null)demo.forward=b.forward;if(b.week1!=null)demo.week1=b.week1&&monday(b.week1);return {name:demo.name,forward:demo.forward,...(b.week1!=null?{week1:demo.week1||monday(taipei(-66)),week1Auto:!demo.week1}:{})};
@@ -296,7 +299,7 @@ async function demoApi(action,b={}){
       const meet='https://meet.google.com/'+m[1].toLowerCase();demoMeeting().meet=meet;return {meet};}
     case 'meetCreate':return demoCreateMeet(demoMeeting());
     case 'meetSend':throw Object.assign(new Error('請在群組裡打 //線上，機器人會用回覆貼出連結（不花訊息額度）。'),{code:'use_reply'});
-    case 'summaries':return demoSummaries();
+    case 'summaries':return newTerm?{...demoSummaries(),weeks:[]}:demoSummaries();
     case 'groupWishNudgeStatus':return {on:demoWishNudges.get(demo.course)!==false};
     case 'groupSeedStatus':return {on:!demoSeedShut.has(demo.course)};
     case 'groupSeedSwitch':b.on?demoSeedShut.delete(demo.course):demoSeedShut.add(demo.course);return {on:b.on};
@@ -321,7 +324,7 @@ async function demoApi(action,b={}){
     default:if(typeof demoRoll==='function'){const r=demoRoll(action,b);if(r!==undefined)return r;}
   }
   const q=(b.q||'').trim().toLowerCase(),size=5,start=b.offset||0,person=b.person!=null?DEMO_PEOPLE[b.person-3]:'';
-  const f=FAKE.filter(r=>(!b.mine||r.mine)&&(!b.day||r.day===b.day)&&(!person||r.who===person)&&(b.kind!=='text'||r.type==='text')&&(b.kind!=='upload'||r.upload)&&(b.kind!=='doc'||r.type==='file')
+  const f=fake.filter(r=>(!b.mine||r.mine)&&(!b.day||r.day===b.day)&&(!person||r.who===person)&&(b.kind!=='text'||r.type==='text')&&(b.kind!=='upload'||r.upload)&&(b.kind!=='doc'||r.type==='file')
     &&(b.kind!=='media'||(r.upload&&r.type!=='file'))&&(!q||(r.text+r.who).toLowerCase().includes(q)));
   const items=f.slice(start,start+size).map(pub);
   return {total:f.length,items,next:start+items.length<f.length?start+items.length:null};
@@ -333,7 +336,8 @@ const api=(action,body={})=>{
 };
 
 // ---------- state ----------
-const S={preview:false,tab:'log',q:'',day:'',summaryTab:'talk',kind:'all',fileKind:'upload',person:null,select:false,picked:new Map(),range:'this',from:'',to:'',info:null,courses:null};
+const initialState=()=>({preview:false,tab:'log',q:'',day:'',summaryTab:'talk',kind:'all',fileKind:'upload',person:null,select:false,picked:new Map(),range:'this',from:'',to:'',info:null,courses:null});
+const S=initialState();
 // Five tabs at most: the teacher finds files through 歷程's 檔案與圖片 filter.
 const TABS={student:[['log','歷程','list'],['sum','摘要','chart'],['files','檔案','folder'],['roll','點名','pin'],['me','我的','user']],
             teacher:[['home','總覽','chart'],['log','歷程','list'],['roll','點名','pin'],['hand','繳交','check2'],['set','設定','gear']]};
@@ -368,7 +372,7 @@ const chip=(group,value,label,cur)=>`<button type="button" class="chip" data-${g
 const empty=(text,action='')=>`<div class="empty">${ic('inbox')}<div>${text}</div>${action}</div>`;
 // A refusal the person cannot fix by retrying gets no retry button.
 function problem(error,retry){
-  const final=['not_member','no_course','not_configured','bad_token','not_open','teacher_only'].includes(error.code);
+  const final=['not_member','past_term','no_course','not_configured','bad_token','not_open','teacher_only'].includes(error.code);
   return `<div class="empty" role="alert">${ic('alert')}<div>${esc(error.message)}</div>${final?'':`<button type="button" class="btn" data-retry="${retry}">再試一次</button>`}</div>`;
 }
 // Runs a slow action from a button: locks it, shows progress, restores it.
@@ -993,6 +997,7 @@ const VIEW={
           :`你指定的。W1 之前的紀錄和學生不會出現在課堂頁面，但仍保留在試算表裡。<button type="button" class="linkbtn" data-week1auto style="padding-left:0">改回自動判斷</button>`}</p>
         <button class="btn primary block" style="margin-top:16px" type="submit">儲存設定</button>
       </form>
+      <div id="termSettings" hidden></div>
       ${nickForm()}
       <h2>學生看到的畫面</h2>
       <div class="card"><p class="hint" style="margin-top:0">用學生的權限打開「歷程／檔案／我的」：老師功能會被拒絕，看得到的範圍和學生一樣。只有你的手機會看到，群組裡不會出現任何訊息。<br>注意：在這裡改暱稱，改的是你自己在這堂課的名字（學生在歷程裡會看到）；戳戳會私訊給你自己。</p>
@@ -1001,6 +1006,7 @@ const VIEW={
       <h2>系統</h2><div class="card"><span class="num">備份機器人 ${esc(S.info.version)}</span>
         <p class="hint">詳細狀態請在和機器人的私聊點狀態列左側，或輸入 //狀態。</p></div>`;
     const scheduleLoaded=loadSchedule($('scheduleSettings'));loadOpenAi($('openAiSettings'));loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadNotes($('notesSettings'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));
+    if(typeof loadTermStatus==='function')loadTermStatus($('termSettings'));
     const box=$('courses');skeleton(box,[56,56]);
     try{
       const courses=await api('courses');if($('courses')!==box)return;
@@ -1100,13 +1106,13 @@ async function fillHand(from,to){
 }
 
 // ---------- dialog ----------
-function sheet(html){
+function sheet(html,canClose=()=>true){
   const back=document.activeElement;
   $('overlay').innerHTML=`<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">${html}</div></div>`;
-  const onKey=e=>{if(e.key==='Escape')close();};
+  const onKey=e=>{if(e.key==='Escape'&&canClose())close();};
   function close(){$('overlay').innerHTML='';document.removeEventListener('keydown',onKey);if(back&&back.isConnected)back.focus();}
   document.addEventListener('keydown',onKey);
-  $('overlay').querySelector('.scrim').addEventListener('click',e=>{if(e.target.classList.contains('scrim')||e.target.closest('[data-close]'))close();});
+  $('overlay').querySelector('.scrim').addEventListener('click',e=>{if(canClose()&&(e.target.classList.contains('scrim')||e.target.closest('[data-close]')))close();});
   const first=$('overlay').querySelector('input,button');if(first)first.focus();
   return close;
 }
@@ -1388,9 +1394,10 @@ async function boot(tab){
   }
 }
 </script>
-<script src="roll.js?v=2538b4e2fb"></script>
+<script src="roll.js?v=13fae98d01"></script>
 <script src="wish.js?v=9a96171f13"></script>
 <script src="seed.js?v=802a768c9f"></script>
+<script src="term.js?v=2e3cfcc801"></script>
 <script src="mail.js?v=7ad7cb8d7e"></script>
 <script src="hand.js?v=cda203e7ee"></script>
 <script>boot();</script>
