@@ -149,6 +149,28 @@ button.filebox:active{background:var(--line)}
 .filebox .get svg{width:18px;height:18px}
 .filebox{display:flex;align-items:center;gap:var(--s2);background:var(--surface-2);border-radius:8px;padding:var(--s2) var(--s3);margin-top:var(--s1);font-size:14px}
 .filebox span{overflow-wrap:anywhere;flex:1;min-width:0}
+/* 圖片預覽: the picture in the list, cut to one size so the list does not jump; tapped, the whole of it. */
+.photo{display:inline-flex;flex-direction:column;gap:var(--s1);max-width:100%;margin-top:6px;padding:0;border:0;background:none;color:inherit;text-align:left;border-radius:10px}
+button.photo{cursor:zoom-in}
+button.photo:active .photo-box{opacity:.8}
+.photo-box{display:flex;align-items:center;justify-content:center;width:176px;height:132px;max-width:100%;border-radius:10px;overflow:hidden;background:var(--surface-2);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line)}
+.photo-box img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-box.wait{animation:photo-wait 1.4s ease-in-out infinite alternate}
+@keyframes photo-wait{to{opacity:.5}}
+.photo-name{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+.photo-view{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;background:#0b0b0c;color:#fff}
+.photo-top{display:flex;align-items:center;gap:var(--s3);padding:calc(var(--s2) + env(safe-area-inset-top)) var(--s2) var(--s2) var(--s4)}
+.photo-top p{flex:1;min-width:0;margin:0;font-size:14px}
+.photo-stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:auto;overscroll-behavior:contain}
+.photo-stage img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+.photo-stage.close-up{display:block}
+.photo-stage.close-up img{max-width:none;max-height:none;width:250%;height:250%;cursor:zoom-out}
+.photo-note{position:absolute;left:50%;bottom:var(--s3);transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);margin:0;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.7);font-size:13px;text-align:center;pointer-events:none}
+.photo-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s2) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom))}
+.photo-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:24px;line-height:1}
+.photo-btn.wide{padding:0 var(--s4);font-size:14px;font-weight:600}
+.photo-btn:disabled{opacity:.3}
+.photo-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;min-height:44px;padding:0 var(--s4);font-size:14px;font-weight:600;
   display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;transition:background .15s,opacity .15s}
 .btn:active{background:var(--surface-2)}
@@ -200,7 +222,7 @@ textarea.t{min-height:96px;resize:vertical}
 .radio input{width:22px;height:22px;accent-color:var(--brand)}
 .sk{border-radius:8px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--line) 37%,var(--surface-2) 63%);background-size:400% 100%;animation:sk 1.2s ease infinite}
 @keyframes sk{0%{background-position:100% 0}100%{background-position:0 0}}
-@media (prefers-reduced-motion:reduce){.sk{animation:none}.toast,.btn{transition:none}}
+@media (prefers-reduced-motion:reduce){.sk,.photo-box.wait{animation:none}.toast,.btn{transition:none}}
 .linkbtn{border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;padding:4px 8px;min-height:32px;cursor:pointer}
 #scheduleForm{color-scheme:light dark}
 .schedule-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}

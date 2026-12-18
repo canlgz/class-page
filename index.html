@@ -11,7 +11,7 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=518de85c1d">
+<link rel="stylesheet" href="app.css?v=af1838b4a1">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -94,7 +94,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','newsList','newsManage','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
+  const readOnly=['init','newsList','newsManage','log','me','file','photos','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -153,6 +153,11 @@ const FAKE=[
  [-1,'18:02','李宜蓁','video','影片'],[-2,'14:20','陳語彤','text','分享一篇講串流平台分潤的報導 https://example.com/streaming-revenue-share-2026'],
  [-2,'14:05','黃品叡','image','圖片'],[-3,'11:48','王子晴','file','第一組_企劃書v2.pdf'],[-3,'11:30','林柏宇','text','第三組下週三可以先跟老師約時間討論嗎？'],
 ].map((r,i,a)=>({row:9+a.length-i,day:taipei(r[0]),time:r[1],who:r[2],type:r[3],text:r[4],upload:r[3]!=='text',mine:r[2]===(QUERY.get('demo')==='teacher'?'老師':'陳語彤')}));
+FAKE.forEach(r=>{if(r.type==='image')r.photo='demo'+r.row;});
+// A drawn stand-in (a slide, a landscape): no real classroom photo in the demo.
+const demoPhoto=row=>'data:image/svg+xml,'+encodeURIComponent(row>15?
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="#f3efe6"/><rect x="90" y="90" width="1020" height="720" rx="16" fill="#fff"/><rect x="150" y="160" width="520" height="56" rx="8" fill="#3b4a6b"/><g fill="#cfd5e2"><rect x="150" y="280" width="420" height="26" rx="6"/><rect x="150" y="336" width="380" height="26" rx="6"/><rect x="150" y="392" width="440" height="26" rx="6"/></g><g fill="#e0785c"><rect x="690" y="520" width="70" height="210"/><rect x="790" y="430" width="70" height="300"/><rect x="890" y="330" width="70" height="400"/><rect x="990" y="470" width="70" height="260"/></g></svg>`:
+  `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#bfe0ee"/><circle cx="680" cy="250" r="90" fill="#ffd27a"/><path d="M0 800L280 480l210 240 150-150 260 290v340H0z" fill="#5d9a7a"/><path d="M0 960l300-170 250 150 350-190v450H0z" fill="#3f7a5e"/></svg>`);
 const demo={teacher:QUERY.get('demo')==='teacher',nick:QUERY.get('demo')==='teacher'?'老師':'陳語彤',name:'媒體產業研究',forward:-1,course:'a',praiseLeft:3};
 // 推薦 on the made-up rows: a few already have stars, one from the teacher.
 FAKE.forEach(r=>{r.canStar=!r.mine&&r.who!=='老師';r.star=r.row%4===0?2:r.row%7===0?1:0;r.starT=r.row%8===0?1:0;r.starred=false;});
@@ -264,6 +269,7 @@ async function demoApi(action,b={}){
     case 'praiseStats':return {daily:3,people:[['王子晴',2,4,3],['林柏宇',1,2,2],['陳語彤',1,3,2],['張家豪',0,1,1]].map(([who,teacher,peers,givers])=>({who,teacher,peers,givers}))};
     case 'luckyMine':return {on:true,today:true,goal:3,done:1,chars:40,target:72,half:36,fresh:false,reached:false,resting:false,counted:7,passing:false,won:false,mine:false,inClass:true};
     case 'file':return {name:fake.find(r=>r.row===b.row).text,url:''};
+    case 'photos':return {photos:b.rows.map(row=>({row,key:'demo'+row,src:demoPhoto(row)}))};
     case 'overview':{const t=fake.filter(r=>r.day===today);
       return {today:{messages:t.filter(r=>!r.upload).length,uploads:t.filter(r=>r.upload).length,people:new Set(t.map(r=>r.who)).size,last:t[0]?.time||null},
         week:[-6,-5,-4,-3,-2,-1,0].map(d=>({day:taipei(d),count:fake.filter(r=>r.day===taipei(d)).length})),
@@ -367,6 +373,7 @@ const S=initialState();
 // map being drawn, the roll call, the wish tree. Requests still under way are dropped by api().
 function leaveClass(){
   classTurn++;seq++;clearTimeout(deb);
+  photoLeave();
   for(const key of Object.keys(S))delete S[key];
   Object.assign(S,initialState());
   if(typeof rollLeave==='function'){rollLeave();Object.assign(R,{state:null,flip:false,edit:null,tool:'1',spinning:false,hist:null,session:null});}
@@ -452,10 +459,9 @@ function note(n){
 }
 const notes=m=>m.notes&&m.notes.length?`<div class="notes"><span class="note-tag">AI 補充</span><ul>${m.notes.map(note).join('')}</ul></div>`:'';
 function row(m){
-  // The whole file line fetches the file; while picking messages to broadcast it must not.
   const body=!m.upload?`<div class="text">${linkify(m.text)}</div>${notes(m)}`
-    :S.select?`<div class="filebox">${ic(m.type)}<span>${esc(m.text)}</span></div>`
-    :`<button type="button" class="filebox" data-get="${m.row}" data-name="${esc(m.text)}" aria-label="取回 ${esc(m.text)}">${ic(m.type)}<span>${esc(m.text)}</span><span class="get" aria-hidden="true">${ic('down')}取回</span></button>`;
+    :m.photo&&!photoMissed(m.photo)?photoSpot(m)
+    :fileLine(m);
   const box=S.select?`<input class="check" type="checkbox" data-pick="${m.row}" data-label="${esc(m.who+'：'+m.text)}" ${S.picked.has(m.row)?'checked':''} aria-label="選取 ${esc(m.who)} ${m.time} 的訊息">`:'';
   return `<li>${box}<div class="grow"><div class="log-head"><div class="meta"><b>${esc(m.who||'（未設定暱稱）')}</b><span class="num">${m.time}</span>${m.mine?'<span>我</span>':''}${m.starT?'<span class="tpick">老師推薦</span>':''}</div>${S.select?'':star(m)}</div>${body}</div></li>`;
 }
@@ -470,6 +476,131 @@ function grouped(items,lastDay){
   items.forEach(m=>{if(m.day!==day){if(out)out+='</ul>';day=m.day;out+=`<div class="day">${dayWeek(day)}</div><ul class="list">`;}else if(!out)out+='<ul class="list">';out+=row(m);});
   return out+(out?'</ul>':'');
 }
+// 圖片預覽: a message's picture in the list, and on the whole screen when tapped. The bot hands the
+// pictures over a few at a time (photos.js on the server), only those scrolled near, one request after
+// another: a whole class opens this page at once. What it cannot read goes back to the plain 取回 line.
+// photoKeep: message (m.photo) → its picture, for this class, until the page closes. photoBad: when one
+// could not be read; asked for again after two minutes.
+const PHOTO_BATCH=4,photoKeep=new Map(),photoBig=new Map(),photoBad=new Map();
+let photoWait=[],photoRun=null,photoEye=null,photoLook=null,photoBigRun=null;
+const photoMissed=key=>!photoKeep.has(key)&&Date.now()-(photoBad.get(key)||0)<12e4;
+function photoLeave(){for(const kept of [photoKeep,photoBig,photoBad])kept.clear();photoWait=[];photoRun=photoLook=photoBigRun=null;}
+const photoBy=m=>`${m.who||'（未設定暱稱）'}・${dayLabel(m.day)} ${m.time}`;
+function photoSpot(m){
+  const src=photoKeep.get(m.photo),inside=src?`<img src="${esc(src)}" alt="">`:ic('image'),name=m.type==='file'?`<span class="photo-name">${esc(m.text)}</span>`:'';
+  const box=`<span class="photo-box${src?'':' wait'}" ${src?'':`data-ph="${m.row}" data-key="${esc(m.photo)}"`}>${inside}</span>${name}`;
+  // While picking messages to broadcast the picture only shows what is picked.
+  return S.select?`<div class="photo" data-name="${esc(m.text)}">${box}</div>`
+    :`<button type="button" class="photo" data-photo="${m.row}" data-key="${esc(m.photo)}" data-name="${esc(m.text)}" data-by="${esc(photoBy(m))}" aria-label="放大 ${esc(photoBy(m))} 傳的圖片${m.type==='file'?' '+esc(m.text):''}">${box}</button>`;
+}
+function photoWatch(){
+  const spots=document.querySelectorAll?.('[data-ph]:not([data-eye])')||[];
+  if(!spots.length)return;
+  const want=(spot,near)=>{photoWait=photoWait.filter(x=>x!==spot);if(near)photoWait.push(spot);};
+  if(window.IntersectionObserver&&!photoEye)photoEye=new IntersectionObserver(seen=>{seen.forEach(x=>want(x.target,x.isIntersecting));photoLoad();},{rootMargin:'160px 0px'});
+  spots.forEach(spot=>{spot.dataset.eye='1';if(photoEye)photoEye.observe(spot);else want(spot,true);});
+  if(!photoEye)photoLoad();
+}
+async function photoLoad(){
+  if(photoRun)return;
+  const run=photoRun={}; // leaveClass() drops it: the answer for the old class never comes
+  while(photoRun===run){
+    photoWait=photoWait.filter(spot=>spot.isConnected&&spot.dataset.ph); // repainted, or filled by an earlier answer
+    const spots=photoWait.splice(0,PHOTO_BATCH),rows=spots.map(spot=>+spot.dataset.ph);
+    if(!rows.length)break;
+    let got=null;try{got=(await api('photos',{rows})).photos;}catch(error){/* the plain lines below */}
+    if(photoRun!==run)return;
+    rows.forEach(row=>{
+      const reply=got?.find(p=>p.row===row),src=photoSafe(reply?.src);
+      if(src)photoKeep.set(reply.key,src);
+      document.querySelectorAll(`[data-ph="${row}"]`).forEach(spot=>{
+        // Another message sits in this row by now: its picture is not this one's.
+        const own=src&&reply.key===spot.dataset.key?src:'';
+        if(got&&!own)photoBad.set(spot.dataset.key,Date.now()); // not after a network failure: the next visit tries again
+        photoPut(spot,row,own);
+      });
+    });
+  }
+  if(photoRun===run)photoRun=null;
+}
+const photoSafe=src=>/^data:image\/(jpeg|png|gif|webp);base64,/.test(src||'')||(DEMO&&/^data:image\/svg/.test(src||''))?src:'';
+function photoPut(spot,row,src){
+  photoEye?.unobserve(spot);
+  if(src){spot.innerHTML=`<img src="${esc(src)}" alt="">`;spot.classList.remove('wait');spot.removeAttribute('data-ph');return;}
+  const holder=spot.closest('.photo');
+  holder.outerHTML=fileLine({row,text:holder.dataset.name,type:'image'});
+}
+// The plain line of a file: the whole line fetches it; while picking messages to broadcast it must not.
+const fileLine=m=>S.select?`<div class="filebox">${ic(m.type)}<span>${esc(m.text)}</span></div>`
+  :`<button type="button" class="filebox" data-get="${m.row}" data-name="${esc(m.text)}" aria-label="取回 ${esc(m.text)}">${ic(m.type)}<span>${esc(m.text)}</span><span class="get" aria-hidden="true">${ic('down')}取回</span></button>`;
+async function getFile(row,name){
+  const file=await api('file',{row});
+  if(DEMO)toast('示範模式：正式版會開啟「'+name+'」');
+  else if(window.liff&&liff.isInClient())liff.openWindow({url:file.url,external:true});
+  else location.href=file.url;
+}
+// The large pictures: one request at a time, always for the one on screen now, however fast one swipes.
+async function photoBigLoad(){
+  if(photoBigRun)return;
+  const run=photoBigRun={};
+  for(let p;photoBigRun===run&&(p=photoLook?.want());){
+    let src='';try{const reply=(await api('photos',{rows:[p.row],big:true})).photos[0];if(reply?.key===p.key)src=photoSafe(reply.src);}catch(error){/* the small one stays */}
+    if(photoBigRun!==run)return;
+    if(src){photoBig.set(p.key,src);if(photoBig.size>12)photoBig.delete(photoBig.keys().next().value);} // phones run out of memory
+    p.tried=true;photoLook?.ready(p);
+  }
+  if(photoBigRun===run)photoBigRun=null;
+}
+// One picture on the whole screen, and the others of the list beside it. Tap it to look closer.
+function photoView(from){
+  const all=[...main.querySelectorAll('[data-photo]')].map(b=>({row:+b.dataset.photo,key:b.dataset.key,name:b.dataset.name,by:b.dataset.by}));
+  let at=all.findIndex(p=>p.row===+from.dataset.photo),startX=null;
+  const box=$('overlay');
+  box.innerHTML=`<div class="photo-view" role="dialog" aria-modal="true" aria-label="圖片">
+    <div class="photo-top"><p id="photoBy" aria-live="polite"></p><button type="button" class="photo-btn" data-do="close" aria-label="關閉">${ic('x')}</button></div>
+    <div class="photo-stage" id="photoStage"></div>
+    <div class="photo-foot"><button type="button" class="photo-btn" data-do="prev" aria-label="上一張">‹</button>
+      <button type="button" class="photo-btn wide" data-do="get">${ic('down')}取回原圖</button>
+      <button type="button" class="photo-btn" data-do="next" aria-label="下一張">›</button></div></div>`;
+  const view=box.querySelector('.photo-view'),stage=$('photoStage'),button=what=>view.querySelector(`[data-do=${what}]`);
+  function close(){box.innerHTML='';photoLook=null;document.removeEventListener('keydown',onKey);
+    const back=main.querySelector(`[data-photo="${all[at].row}"]`);if(back){back.focus({preventScroll:true});back.scrollIntoView({block:'nearest'});}}
+  function show(i){
+    if(i<0||i>=all.length)return;
+    at=i;const p=all[i];
+    $('photoBy').textContent=p.by+(all.length>1?`　${i+1}／${all.length}`:'');
+    button('prev').disabled=i===0;button('next').disabled=i===all.length-1;
+    p.tried=false;paint();photoBigLoad();
+  }
+  function paint(){
+    const p=all[at],big=photoBig.get(p.key),src=big||photoKeep.get(p.key);
+    const note=big?'':!p.tried?'載入清楚的圖片…':src?'目前只有這張小圖，想看清楚請按「取回原圖」。':'這張圖現在讀不到，請按「取回原圖」。';
+    stage.classList.remove('close-up');
+    stage.innerHTML=(src?`<img src="${esc(src)}" alt="${esc(p.by)} 傳的圖片">`:ic('image'))+(note?`<p class="photo-note" role="status">${note}</p>`:'');
+  }
+  photoLook={want:()=>{const p=all[at];return p.tried||photoBig.has(p.key)?null:p;},ready:p=>{if(all[at]===p)paint();}};
+  const onKey=e=>{if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(at-1);else if(e.key==='ArrowRight')show(at+1);};
+  document.addEventListener('keydown',onKey);
+  view.addEventListener('click',e=>{
+    const b=e.target.closest('[data-do]'),what=b?.dataset.do;
+    if(what==='close')close();
+    else if(what==='prev')show(at-1);
+    else if(what==='next')show(at+1);
+    else if(what==='get')busy(b,()=>getFile(all[at].row,all[at].name).catch(error=>toast(error.message,'alert')));
+    else if(e.target.tagName==='IMG'){
+      // Closer, around the place that was tapped; again to see the whole picture.
+      const r=e.target.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+      if(stage.classList.toggle('close-up')){stage.scrollLeft=x*stage.scrollWidth-stage.clientWidth/2;stage.scrollTop=y*stage.scrollHeight-stage.clientHeight/2;}
+    }
+    else if(e.target===stage)close();
+  });
+  // A sideways swipe, unless the picture is enlarged (then a finger moves around in it).
+  const still=e=>e.touches.length===1&&!stage.classList.contains('close-up')&&(window.visualViewport?.scale||1)<1.05;
+  stage.addEventListener('touchstart',e=>{startX=still(e)?e.touches[0].clientX:null;},{passive:true});
+  stage.addEventListener('touchmove',e=>{if(e.touches.length>1)startX=null;},{passive:true});
+  stage.addEventListener('touchend',e=>{if(startX===null)return;const dx=e.changedTouches[0].clientX-startX;startX=null;if(Math.abs(dx)>60)show(at+(dx<0?1:-1));},{passive:true});
+  show(at);button('close').focus();
+}
 const more=data=>data.next===null?'':`<button type="button" class="btn block" style="margin-top:16px" data-more="${data.next}">載入更早的紀錄</button>`;
 // `limit`: only the first few, with a button for the rest (我的). The rest is already here: no second request.
 async function fillList(box,params,emptyText,limit=0){
@@ -481,6 +612,7 @@ async function fillList(box,params,emptyText,limit=0){
       const short=!all&&limit&&data.total>limit;
       box.innerHTML=`<p class="hint" aria-live="polite">共 ${data.total} 則</p>`+(data.items.length?grouped(short?data.items.slice(0,limit):data.items):empty(emptyText))+
         (short?`<button type="button" class="btn block" style="margin-top:12px" id="listAll">看全部 ${data.total} 則</button>`:more(data));
+      photoWatch();
       if(short)$('listAll').addEventListener('click',()=>{paint(true);box.setAttribute('tabindex','-1');box.focus({preventScroll:true});});
     };
     paint(false);
@@ -1519,19 +1651,11 @@ main.addEventListener('click',async e=>{
     t.disabled=true;t.textContent='載入中…';
     try{const data=await api('log',params);t.remove();
       // Continue the day the previous page ended on instead of repeating its heading.
-      box.insertAdjacentHTML('beforeend',grouped(data.items,box.dataset.lastDay)+more(data));box.dataset.lastDay=data.items.at(-1).day;
+      box.insertAdjacentHTML('beforeend',grouped(data.items,box.dataset.lastDay)+more(data));box.dataset.lastDay=data.items.at(-1).day;photoWatch();
     }catch(error){t.disabled=false;t.innerHTML=label;toast(error.message,'alert');}
   }
-  else if('get' in d){
-    busy(t,async()=>{
-      try{
-        const file=await api('file',{row:+d.get});
-        if(DEMO)toast('示範模式：正式版會開啟「'+d.name+'」');
-        else if(window.liff&&liff.isInClient())liff.openWindow({url:file.url,external:true});
-        else location.href=file.url;
-      }catch(error){toast(error.message,'alert');}
-    });
-  }
+  else if('photo' in d)photoView(t);
+  else if('get' in d)busy(t,()=>getFile(+d.get,d.name).catch(error=>toast(error.message,'alert')));
 });
 main.addEventListener('submit',e=>{
   e.preventDefault();const form=e.target,btn=form.querySelector('[type=submit]');
