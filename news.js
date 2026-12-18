@@ -1,5 +1,5 @@
 // Weekly reading. Keep edits by course and candidate, independent of the polling cycle.
-var NEWS_TYPES={paper:['📖','期刊論文'],event:['🎤','研討會'],report:['📊','報告'],industry:['🏭','產業'],news:['📰','新聞']};
+var NEWS_TYPES={video:['🎬','影片'],paper:['📖','期刊論文'],event:['🎤','研討會'],report:['📊','報告'],industry:['🏭','產業'],news:['📰','新聞']};
 var newsVisit,newsEdits=new Map(),newsDemo=new Map();
 function newsEntry(){
   var info=S.info.news;
@@ -49,41 +49,57 @@ VIEW.news=async function(){
     main.removeAttribute('aria-busy');main.innerHTML=back+problem(error,'view');
   }
 };
-function newsLink(url,label){
-  return /^https?:\/\/[^\s]+$/i.test(url||'')?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${DEMO?'data-news="example"':''}>${esc(label)} ↗</a>`:'';
+function newsUrl(url){
+  return /^https?:\/\/(?:[a-z0-9-]+\.)+(?!(?:localhost|local|internal|lan|home|invalid)\b)[a-z][a-z0-9-]*(?::\d{1,5})?(?:[/?#]|$)/i.test(url)&&!/[\\\s<>"]/.test(url);
 }
+function newsAnchor(url,content,cls){
+  return newsUrl(url)?`<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${DEMO?'data-news="example"':''}>${content}</a>`:'';
+}
+function newsLink(url,label){return newsAnchor(url,esc(label)+' ↗','btn');}
 function newsDate(value){
-  var year=taipei().slice(0,4);
-  return String(value||'').replace(/(\d{4})-(\d{2})-(\d{2})/g,(_,y,m,d)=>(y===year?'':y+'/')+Number(m)+'/'+Number(d));
+  return String(value||'').replace(/(\d{4})[-/年](\d{1,2})(?:[-/月](\d{1,2})日?)?/g,(_,y,m,d)=>y+'/'+m.padStart(2,'0')+(d?'/'+d.padStart(2,'0'):''));
 }
-function newsEditionTitle(e){
-  var weekday='日一二三四五六'[new Date(e.day+'T00:00:00Z').getUTCDay()];
-  return newsDate(e.day)+'（'+weekday+'）・'+e.items.length+' 則';
+function newsIssue(e,teacher=false){
+  var start=monday(e.day),range=e.week?newsDate(start).slice(5)+'–'+newsDate(summaryDay(start,6)).slice(5):newsDate(e.day);
+  var title=(e.week?'第 '+e.week+' 週':'')+'國際新知';
+  return `<section class="card news-card news-issue"><header class="news-head">🌏 每週新知<h2>${esc(title)}</h2>
+    <span>${esc(range)}</span> <span>${e.items.length} 則</span></header>
+    ${e.items.map((x,i)=>newsCard(x,teacher?'remove':'read',i===0)).join('')}
+    ${e.items.some(x=>x.by!=='teacher'||x.ai)?'<footer class="hint">摘要由 AI 整理，請以原文為準</footer>':''}</section>`;
 }
-function newsCard(x,mode){
+function newsDateHint(x,edit){
+  if(edit?.day!==undefined)return edit.day?'':'還沒有完整日期，可以補上';
+  return [x.dayBy==='ai'?'日期是 AI 讀到的，請點開確認':'',x.day?.length===10?'':'還沒有完整日期，可以補上'].filter(Boolean).join('。');
+}
+function newsCard(x,mode,lead=false){
   var kind=Object.hasOwn(NEWS_TYPES,x.kind)?x.kind:'news',type=NEWS_TYPES[kind],review=mode==='review';
   var index=review?newsVisit.draft.ids.indexOf(x.id):-1;
-  var image=/^https?:\/\//i.test(x.image||'')||(DEMO&&/^data:image\/svg\+xml,/.test(x.image));
-  var cover=`<div class="news-cover news-${kind}"><span aria-hidden="true">${type[0]}</span>${review?'':`<strong>${esc(x.source)}</strong>`}
-    ${image?`<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(x.image)}">`:''}</div>`;
-  var heading=`<div><span class="tag">${type[1]}</span><h3>${esc(x.title)}</h3>
-    ${review&&x.original?`<div class="hint news-original" lang="en">${esc(x.original)}</div>`:''}
-    <div class="hint">${esc([x.source,newsDate(x.day)].filter(Boolean).join(' ・ '))}</div></div>`;
+  var image=newsUrl(x.image)||(DEMO&&/^data:image\/svg\+xml,/.test(x.image));
+  var label=kind==='video'?'看影片':kind==='event'?'看活動':'看原文';
+  var art=`<span aria-hidden="true">${type[0]}</span>${image?`<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(x.image)}">`:''}
+    <span class="sr">${label}，${esc(x.title)}</span>`;
+  var cls='news-cover news-'+kind,cover=newsAnchor(x.url,art,cls)||`<div class="${cls}">${art}</div>`;
+  var date=/^\d{4}-\d{2}(?:-\d{2})?$/.test(x.day)?newsDate(x.day)+(x.dayBy==='online'?' 上線':''):kind==='event'?'':'日期未標示';
+  var heading=`<div><div class="news-meta"><span class="tag news-${kind}">${type[1]}</span>${esc(date)}</div><h3>${esc(x.title)}</h3>
+    ${review&&x.original?`<div class="hint news-original">${esc(x.original)}</div>`:''}
+    <div class="hint">${esc(x.source)}</div></div>`;
   var event=kind==='event'?['when','where','deadline'].map((k,i)=>x.event?.[k]?`<div>${['📅 時間','📍 地點','✍️ 徵稿截止'][i]}　${esc(k==='where'?x.event[k]:newsDate(x.event[k]))}</div>`:'').join(''):'';
-  return `<article class="card news-card" data-article="${esc(x.id)}">
-    ${review?'':cover}<div class="news-copy">
-    ${review?newsPick(x,index)+`<div class="news-brief">${cover}${heading}</div>`:heading}
-    <p>${x.by!=='teacher'||x.ai?'<strong class="news-ai">AI 整理</strong> ':''}${esc(x.summary)}</p>${event}
+  return `<article class="${review?'card news-card':lead?'news-lead':'news-story'}" data-article="${esc(x.id)}">
+    ${lead?cover:''}<div class="news-copy">${review?newsPick(x,index):''}
+    ${lead?heading:`<div class="news-brief">${cover}${heading}</div>`}
+    ${review?`<div class="news-date-hint">${newsDateHint(x,newsVisit.draft.edits.get(x.id))}</div>`:''}
+    <p>${esc(x.summary)}</p>
+    ${x.why?`<div class="news-why"><strong>🎯 和這門課　</strong>${esc(x.why)}</div>`:''}${event}
     ${x.note?`<div class="news-note"><strong>💬 老師的話</strong><div>${esc(x.note)}</div></div>`:''}
-    ${review&&x.why?`<div class="news-why"><strong>和這門課的關係</strong><div>${esc(x.why)}</div></div>`:''}
-    ${review&&x.blocked?'<p class="news-note">這個網站擋機器人，發布前請先點開看一下</p>':''}
-    <div class="news-row">${newsLink(x.url,'看原文')}${newsLink(x.pdf,'看 PDF')}
+    ${review&&x.blocked?'<p class="news-note">讀不到完整內容，發布前請先點開看一下。</p>':''}
+    <div class="news-row">${newsLink(x.url,label)}${newsLink(x.pdf,'看 PDF')}
       ${review&&index<0?newsButton('hide','略過',x.id):mode==='remove'?newsButton('remove','移除',x.id):''}</div>
     ${review?newsEditor(x):''}</div></article>`;
 }
+
 document.addEventListener('error',function(e){if(e.target.matches?.('.news-cover img'))e.target.remove();},true);
 function newsListPaint(v,list,more=false){
-  var html=list.editions.map(e=>`<section><h2>${esc(newsEditionTitle(e))}</h2>${e.items.map(x=>newsCard(x,v.teacher?'remove':'read')).join('')}</section>`).join('');
+  var html=list.editions.map(e=>newsIssue(e,v.teacher)).join('');
   if(list.next!=null)html+=newsButton('more','看更早的',list.next);
   if(!more)$('newsList').innerHTML=html||'<p class="hint">這學期還沒有發布新知。</p>';
   else{$('newsList').lastElementChild.remove();$('newsList').insertAdjacentHTML('beforeend',html);}
@@ -92,7 +108,7 @@ function newsSettings(v,edit){
   var set=v.data.set,days='一二三四五六日';
   $('newsSettings').innerHTML=`<section class="card">${set.on&&!edit?
     `<strong>${esc(set.topic)}・每週${days[set.day-1]}找</strong><div class="news-row">${newsButton('edit','改設定')}${newsButton('search','現在就找','',true,!!v.data.job)}</div>`:
-    `<strong>想帶同學看哪些國際新知？</strong><p>每週自動找一次，每次大約花 0.3 美元的 OpenAI 費用。找到後會私訊你，等你挑好才發到群組。</p>
+    `<strong>想帶同學看哪些國際新知？</strong><p>每週會依課堂主題找一次文章、影片、報導、研討會和論文，優先挑適合課堂討論或專題的內容。每次大約花 0.3 美元的 OpenAI 費用。找到後會私訊你，等你挑好才發到群組。</p>
     <label class="f">主題（2 到 200 字）<textarea class="t" id="newsTopic" maxlength="200" placeholder="例如，生成式 AI 如何改變新聞採訪">${esc(set.topic)}</textarea></label>
     <label class="f">英文關鍵字（最多 8 組，一行一組）<textarea class="t" id="newsKeys" placeholder="留空就會自動幫你想">${esc(set.keys.join('\n'))}</textarea></label>
     <label class="f">每週幾找<select class="t" id="newsDay">${Array.from(days,(day,i)=>`<option value="${i+1}" ${set.day===i+1?'selected':''}>星期${day}</option>`).join('')}</select></label>
@@ -155,12 +171,15 @@ function newsPick(x,index){
 }
 function newsEditor(x){
   var {edits,ids}=newsVisit.draft,edit=edits.get(x.id);
-  if(!edit){edit={id:x.id,title:x.title,summary:x.summary,note:'',image:!!x.image};edits.set(x.id,edit);}
+  if(!edit){edit={id:x.id,title:x.title,summary:x.summary,why:x.why||'',note:'',image:!!x.image};edits.set(x.id,edit);}
   if(!ids.includes(x.id))return '';
   return `<div class="news-editor"><label class="f">老師的話<textarea class="t" data-field="note" maxlength="200" placeholder="例如，下週想跟大家聊聊，這個做法能用在你們的專題嗎？">${esc(edit.note)}</textarea></label>
-    ${x.why?newsButton('why','用「和這門課的關係」當開頭',x.id):''}
     <label class="f">標題<input class="t" data-field="title" maxlength="60" value="${esc(edit.title)}"></label>
     <label class="f">摘要<textarea class="t" data-field="summary" maxlength="200">${esc(edit.summary)}</textarea></label>
+    <label class="f">和這門課的關係（最多 100 字）<textarea class="t" data-field="why" maxlength="100">${esc(edit.why)}</textarea></label>
+    <label class="f">發布日期（可留空）<input class="t" data-field="day" type="date" ${x.kind==='event'?'':`max="${taipei()}"`}
+      value="${esc(edit.day??(x.day?.length===10?x.day:''))}"></label>
+    ${x.dayBy==='ai'&&x.day?.length===10&&edit.day===undefined?newsButton('confirmDay','已確認日期',x.id):''}
     ${x.image?`<label class="news-check"><input type="checkbox" data-field="image" ${edit.image?'checked':''}>放上圖片</label>`:''}</div>`;
 }
 function newsItems(v,preserve=false){
@@ -192,6 +211,11 @@ main.addEventListener('input',function(e){
   if(!key||!e.target.closest('.news-editor'))return;
   var edit=newsVisit.draft.edits.get(e.target.closest('[data-article]').dataset.article);
   edit[key]=key==='image'?e.target.checked:e.target.value;
+  if(key==='day'){
+    var row=e.target.closest('[data-article]');
+    row.querySelector('.news-date-hint').textContent=newsDateHint({},edit);
+    row.querySelector('[data-news="confirmDay"]')?.remove();
+  }
 });
 main.addEventListener('change',function(e){
   if(!e.target.hasAttribute('data-news-pick'))return;
@@ -205,13 +229,18 @@ function newsFocus(id){
   var node=[...$('newsItems').querySelectorAll('[data-article]')].find(n=>n.dataset.article===id);
   if(node)(node.querySelector('.news-editor')||node).scrollIntoView({block:'center'});
 }
+function newsEdited(x,edit){
+  return {...x,...edit,dayBy:edit.day===undefined?x.dayBy:'',image:edit.image?x.image:''};
+}
 function newsPreview(v){
   var edits=v.draft.ids.map(id=>({...v.draft.edits.get(id)}));
   if(edits.some(x=>!x.title.trim()||!x.summary.trim()))return toast('請填好標題和摘要。','alert');
-  var preview=edits.map(edit=>{
+  var items=edits.map(edit=>{
     var x=v.data.items.find(item=>item.id===edit.id);
-    return newsCard({...x,...edit,image:edit.image?x.image:''},'preview');
-  }).join('');
+    return newsEdited(x,edit);
+  });
+  if(items.some(x=>x.kind!=='event'&&x.day>taipei()))return toast('研討會以外的新知不能填未來的日期。','alert');
+  var preview=newsIssue({day:taipei(),...v.data.current,items});
   v.close=sheet(`<div class="news"><h3 id="sheetTitle">預覽每週新知</h3><button class="btn" data-close>回去修改</button>
     ${preview}<p class="hint">直接推播到群組的話，${esc(newsQuota(v.data))}額度依群組人數估算。</p><div class="news-row">${newsButton('publish','發到群組','push',true)}
     ${newsButton('publish','不花額度：我到群組打 //新知','reply')}</div></div>`,()=>!v.saving);
@@ -309,12 +338,9 @@ document.addEventListener('click',function(e){
         case 'search':newsConfirm(v,'現在就找新知？','這次大約花 0.3 美元的 OpenAI 費用，這週不會再自動找。','現在就找','newsSearch',{});break;
         case 'hide':await save('newsHide',{id});break;
         case 'remove':newsConfirm(v,'從課堂頁移除這則新知？','移除後，同學在課堂頁就看不到這則新知。群組裡的訊息收不回來。','從課堂頁移除','newsRemove',{id});break;
-        case 'why':
-          var edit=v.draft.edits.get(id),why=v.data.items.find(x=>x.id===id).why;
-          var note=(why+'\n'+edit.note).trim();
-          if(Array.from(note).length>200)return toast('加上這段會超過 200 字，請先縮短老師的話。','alert');
-          edit.note=note;
-          btn.closest('.news-editor').querySelector('textarea').value=edit.note;break;
+        case 'confirmDay':
+          var field=btn.closest('.news-editor').querySelector('[data-field="day"]');
+          field.dispatchEvent(new Event('input',{bubbles:true}));break;
         case 'up':case 'down':
           var index=ids.indexOf(id);
           ids.splice(index,1);ids.splice(index+(action==='up'?-1:1),0,id);newsItems(v);newsFocus(id);break;
@@ -329,13 +355,19 @@ document.addEventListener('click',function(e){
 });
 
 // Offline examples. No fetches, including for cover art.
+function demoNewsDate(day=taipei()){
+  var n=1+(Date.parse(monday(day))-Date.parse(demo.week1||monday(taipei(-66))))/6048e5;
+  return {day,week:n>0&&n<=DEFAULT_SEMESTER_WEEKS?n:0};
+}
 function demoNewsState(){
   var key=demo.course+(typeof demoTermState==='function'&&demoTermState()?.cutover?'.next':'');
   if(!newsDemo.has(key)){
     var off=QUERY.has('newsoff'),empty=off||key.endsWith('.next');
+    var [paper,event,report,video]=demoNewsBatch(0);
     newsDemo.set(key,{set:{on:!off,topic:off?'':'數位媒體與新聞編輯',keys:off?[]:['digital journalism','media literacy'],day:1},
       items:empty?[]:demoNewsBatch(1),seen:[],round:1,people:32,quota:{left:865},pending:null,job:null,state:null,
-      editions:empty?[]:[{id:'demo',day:taipei(-4),items:[{...demoNewsBatch(0)[0],note:'下次上課，請帶來一個你覺得標題和內文有落差的例子。'}]}]});
+      editions:empty?[]:[{id:'demo',...demoNewsDate(taipei(-2)),items:[video,{...paper,note:'下次上課，請帶來一個你覺得標題和內文有落差的例子。'},event]},
+        {id:'older',...demoNewsDate(taipei(-9)),items:[{...report,day:taipei(-12)}]}]});
   }
   return newsDemo.get(key);
 }
@@ -343,10 +375,11 @@ function demoNewsBatch(n){
   return [
     ['paper','讀者怎麼判斷新聞可信度？','How readers evaluate news','媒體研究季刊','研究團隊請讀者比較不同標題和消息來源。讀者會先看標題，再找文中引述的資料。試著把標題換掉，看看自己是否會做出不同判斷。','可以用來討論標題怎麼影響我們對報導的信任。'],
     ['event','數位敘事工作坊開放徵稿','Digital Storytelling Workshop','國際敘事學會','今年的工作坊邀請學生用一段聲音和一張照片，說出社區裡的故事。主辦單位會安排分組試聽，讓創作者了解聽眾怎麼解讀作品。','期末專題可以試試看用聲音說故事。'],
-    ['report','地方新聞如何接觸年輕讀者','Local News and Young Readers','公共媒體研究所','這份報告比較地方媒體經營短影音和電子報的經驗。短片容易吸引第一次接觸議題的人，電子報則方便讀者追蹤後續發展。','想一想，同一則消息換個平台，開頭要怎麼改？']
+    ['report','地方新聞如何接觸年輕讀者','Local News and Young Readers','公共媒體研究所','這份報告比較地方媒體經營短影音和電子報的經驗。短片容易吸引第一次接觸議題的人，電子報則方便讀者追蹤後續發展。','想一想，同一則消息換個平台，開頭要怎麼改？'],
+    ['video','剪掉十秒，訪談的意思就變了嗎？','Editing an Interview','YouTube・公共媒體實驗室','講座介紹兩個版本的街訪。受訪者說的是同一段話，剪接師卻選了不同的開頭。試著找出哪些停頓和提問會影響你對回答的理解。','拿專題訪談剪出兩種開場，請同學比較哪一版更貼近原意。']
   ].map(([kind,title,original,source,summary,why],i)=>({kind,title:'示範｜'+title,original,source,summary,why,by:'ai',
-    id:'d'+n+i,day:taipei(-5-i),url:'https://example.org/story/'+n+i,pdf:i?'':'https://example.com/paper.pdf',blocked:i===2,
-    image:i?'':'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#164e59"/><circle cx="285" cy="92" r="77" fill="#ffd590"/><path fill="#5cbcb0" d="M0 220L125 70L310 260H0Z"/><path fill="#297987" d="M65 260L245 142L400 224V260Z"/></svg>'),
+    id:'d'+n+i,day:taipei(-5-i),dayBy:i===3?'ai':i===0?'online':'',url:'https://example.org/story/'+n+i,pdf:i?'':'https://example.com/paper.pdf',blocked:i===2,
+    image:i===1||i===2?'':'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#164e59"/><circle cx="285" cy="92" r="77" fill="#ffd590"/><path fill="#5cbcb0" d="M0 220L125 70L310 260H0Z"/><path fill="#297987" d="M65 260L245 142L400 224V260Z"/></svg>'),
     event:i===1?{when:taipei(65),where:'日本京都',deadline:taipei(24)}:{}}));
 }
 function demoNewsInfo(teacher){
@@ -358,13 +391,13 @@ function demoNews(action,b){
   if(action==='newsList')return {editions:d.editions.slice(b.offset||0,(b.offset||0)+10),next:(b.offset||0)+10<d.editions.length?(b.offset||0)+10:null};
   if(!demo.teacher||b.asStudent)throw new Error('只有老師能用。');
   function publish(){
-    d.editions.unshift({id:e.id,day:taipei(),ms:Date.now(),items:e.items});d.pending=null;
+    d.editions.unshift({id:e.id,...demoNewsDate(),ms:Date.now(),items:e.items});d.pending=null;
     return {message:'已示範發布，沒有真的送出。'};
   }
   switch(action){
     case 'newsManage':
       if(d.job&&Date.now()-d.job.ms>5000){d.job=null;d.items=demoNewsBatch(++d.round).concat(d.items).slice(0,40);}
-      return JSON.parse(JSON.stringify(d));
+      return JSON.parse(JSON.stringify({...d,current:demoNewsDate()}));
     case 'newsSet':
       if(b.on&&(b.topic.length<2||b.keys.length>8||b.keys.some(k=>k.length<2||k.length>60)))throw new Error('主題至少 2 字，關鍵字最多 8 組，每組 2 到 60 字。');
       if(b.on)d.set={...b,keys:b.keys.length?b.keys:['news media','digital storytelling','media studies','media literacy']};
@@ -373,7 +406,7 @@ function demoNews(action,b){
     case 'newsSearch':d.job={phase:'searching',ms:Date.now()};return {job:d.job};
     case 'newsHide':d.items=d.items.filter(x=>x.id!==b.id);break;
     case 'newsAdd':
-      if(!/^https?:\/\/[^/\s]+/i.test(b.url))throw new Error('請貼上完整的網址。');
+      if(!newsUrl(b.url))throw new Error('請貼上完整的網址。');
       if(d.seen.includes(b.url))throw new Error('這個網址已經加入過了。');
       if(!!b.title!==!!b.summary)throw new Error('請一起填寫標題和摘要。');
       var id='t'+Date.now();d.seen.push(b.url);
@@ -382,7 +415,7 @@ function demoNews(action,b){
     case 'newsPublish':
       if(e)throw new Error('請先處理還沒發布的那一期。');
       e=d.pending={id:String(Date.now()),how:b.how,state:'staged',original:d.items.filter(x=>b.items.some(y=>y.id===x.id)),items:b.items.map(edit=>{
-        var x=d.items.find(item=>item.id===edit.id);return {...x,...edit,image:edit.image?x.image:''};
+        var x=d.items.find(item=>item.id===edit.id);return newsEdited(x,edit);
       })};
       d.items=d.items.filter(x=>!e.original.includes(x));
       if(b.how==='push')return publish();
