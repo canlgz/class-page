@@ -60,10 +60,12 @@ function newsDate(value){
   return String(value||'').replace(/(\d{4})[-/年](\d{1,2})(?:[-/月](\d{1,2})日?)?/g,(_,y,m,d)=>y+'/'+m.padStart(2,'0')+(d?'/'+d.padStart(2,'0'):''));
 }
 function newsIssue(e,teacher=false){
-  var start=monday(e.day),range=e.week?newsDate(start).slice(5)+'–'+newsDate(summaryDay(start,6)).slice(5):newsDate(e.day);
-  var title=(e.week?'第 '+e.week+' 週':'')+'國際新知';
-  return `<section class="card news-card news-issue"><header class="news-head">🌏 每週新知<h2>${esc(title)}</h2>
-    <span>${esc(range)}</span> <span>${e.items.length} 則</span></header>
+  var course=(e.course||S.info?.course||'').replace(/[UCR][\da-f]{32}/ig,'').trim()||'本課程';
+  var day=e.day||(e.ms?new Date(e.ms+8*3600e3).toISOString().slice(0,10):taipei());
+  var start=monday(day),range=e.week?newsDate(start).slice(5)+'–'+newsDate(summaryDay(start,6)).slice(5):newsDate(day);
+  return `<section class="card news-card news-issue"><header class="news-head">
+    <div>🌏 每週新知${e.week?`<b>W${esc(e.week)}</b>`:''}</div><h2>${esc(course)}</h2>
+    <span>🗓 ${esc(range)}</span> <span>📚 ${e.items.length} 則</span></header>
     ${e.items.map((x,i)=>newsCard(x,teacher?'remove':'read',i===0)).join('')}
     ${e.items.some(x=>x.by!=='teacher'||x.ai)?'<footer class="hint">摘要由 AI 整理，請以原文為準</footer>':''}</section>`;
 }
@@ -89,7 +91,7 @@ function newsCard(x,mode,lead=false){
     ${lead?heading:`<div class="news-brief">${cover}${heading}</div>`}
     ${review?`<div class="news-date-hint">${newsDateHint(x,newsVisit.draft.edits.get(x.id))}</div>`:''}
     <p>${esc(x.summary)}</p>
-    ${x.why?`<div class="news-why"><strong>🎯 和這門課　</strong>${esc(x.why)}</div>`:''}${event}
+    ${x.why?`<div class="news-why"><strong>🎯 和這門課的關係</strong>${esc(x.why)}</div>`:''}${event}
     ${x.note?`<div class="news-note"><strong>💬 老師的話</strong><div>${esc(x.note)}</div></div>`:''}
     ${review&&x.blocked?'<p class="news-note">讀不到完整內容，發布前請先點開看一下。</p>':''}
     <div class="news-row">${newsLink(x.url,label)}${newsLink(x.pdf,'看 PDF')}
@@ -243,7 +245,7 @@ function newsPreview(v){
   var preview=newsIssue({day:taipei(),...v.data.current,items});
   v.close=sheet(`<div class="news"><h3 id="sheetTitle">預覽每週新知</h3><button class="btn" data-close>回去修改</button>
     ${preview}<p class="hint">直接推播到群組的話，${esc(newsQuota(v.data))}額度依群組人數估算。</p><div class="news-row">${newsButton('publish','發到群組','push',true)}
-    ${newsButton('publish','不花額度：我到群組打 //新知','reply')}</div></div>`,()=>!v.saving);
+    ${newsButton('publish','不花額度：我到群組打 //新知','reply')}</div><p class="hint">發布後也會記進歷程</p></div>`,()=>!v.saving);
   v.preview=edits;
 }
 function newsAddDialog(v){
@@ -337,7 +339,7 @@ document.addEventListener('click',function(e){
         case 'off':newsConfirm(v,'關閉每週搜尋？','正在找的新知也會停下來，已發布的內容仍然看得到。','關閉搜尋','newsSet',{on:false});break;
         case 'search':newsConfirm(v,'現在就找新知？','這次大約花 0.3 美元的 OpenAI 費用，這週不會再自動找。','現在就找','newsSearch',{});break;
         case 'hide':await save('newsHide',{id});break;
-        case 'remove':newsConfirm(v,'從課堂頁移除這則新知？','移除後，同學在課堂頁就看不到這則新知。群組裡的訊息收不回來。','從課堂頁移除','newsRemove',{id});break;
+        case 'remove':newsConfirm(v,'從課堂頁移除這則新知？','移除後，這則新知就不會出現在新知清單裡。群組裡的訊息收不回來。歷程裡的紀錄也會保留。','從課堂頁移除','newsRemove',{id});break;
         case 'confirmDay':
           var field=btn.closest('.news-editor').querySelector('[data-field="day"]');
           field.dispatchEvent(new Event('input',{bubbles:true}));break;
@@ -391,7 +393,7 @@ function demoNews(action,b){
   if(action==='newsList')return {editions:d.editions.slice(b.offset||0,(b.offset||0)+10),next:(b.offset||0)+10<d.editions.length?(b.offset||0)+10:null};
   if(!demo.teacher||b.asStudent)throw new Error('只有老師能用。');
   function publish(){
-    d.editions.unshift({id:e.id,...demoNewsDate(),ms:Date.now(),items:e.items});d.pending=null;
+    d.editions.unshift({id:e.id,course:e.course,...demoNewsDate(),ms:Date.now(),items:e.items});d.pending=null;
     return {message:'已示範發布，沒有真的送出。'};
   }
   switch(action){
@@ -414,7 +416,7 @@ function demoNews(action,b){
       return {id};
     case 'newsPublish':
       if(e)throw new Error('請先處理還沒發布的那一期。');
-      e=d.pending={id:String(Date.now()),how:b.how,state:'staged',original:d.items.filter(x=>b.items.some(y=>y.id===x.id)),items:b.items.map(edit=>{
+      e=d.pending={id:String(Date.now()),course:S.info.course,how:b.how,state:'staged',original:d.items.filter(x=>b.items.some(y=>y.id===x.id)),items:b.items.map(edit=>{
         var x=d.items.find(item=>item.id===edit.id);return newsEdited(x,edit);
       })};
       d.items=d.items.filter(x=>!e.original.includes(x));
