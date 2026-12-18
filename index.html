@@ -11,7 +11,7 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=ebba38da14">
+<link rel="stylesheet" href="app.css?v=2ef1e747ac">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -91,7 +91,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
+  const readOnly=['init','newsList','newsManage','log','me','file','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -108,7 +108,7 @@ async function realApi(action,body={}){
   };
   for(let attempt=0;attempt<(readOnly?3:1);attempt++){
     if(readOnly&&navigator.onLine===false)await waitForOnline();
-    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart','termSetupSave','termClose','termSeeds','termDelete'].includes(action)?270000:readOnly?30000:40000);
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart','termSetupSave','termClose','termSeeds','termDelete'].includes(action)?270000:['newsManage','newsSearch','newsAdd','newsPublish','newsPending','newsSet'].includes(action)?120000:readOnly?30000:40000);
     let fetching=true,failure;
     try{
       // text/plain keeps this a "simple" request: GAS web apps cannot answer a CORS preflight.
@@ -231,6 +231,7 @@ function demoSummaries(){
 async function demoApi(action,b={}){
   await new Promise(r=>setTimeout(r,500));
   if(action.startsWith('term')&&typeof demoTerm==='function')return demoTerm(action,b);
+  if(action.startsWith('news'))return demoNews(action,b);
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
   if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind','members','membersAsk','memberMark'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
@@ -244,7 +245,7 @@ async function demoApi(action,b={}){
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
+      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoNewsInfo==='function'?{news:demoNewsInfo(demo.teacher&&!b.asStudent)}:{}),...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
       breaks:demoMeeting().schedule?.breaks||{},notice:breakNotice(demoMeeting().schedule),
       todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
@@ -379,7 +380,7 @@ const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/
 const todoDue=t=>/^\d+\/\d+$/.test(t.label)?todoDay(t.day):`${t.label}・${todoDay(t.day)}`;
 function todos(){paintBreakNotice();if(typeof hwNotice==='function')hwNotice();const box=$('todos'),list=S.info.todos||[];box.hidden=!list.length;
   box.innerHTML=list.length?`<h2 id="todosTitle">📌 下次要做的事</h2><ul>${list.map(t=>`<li><span>${esc(t.text)}</span><span class="due">${esc(todoDue(t))}</span></li>`).join('')}</ul>`:'';}
-function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'?(asTeacher()?'home':'me'):S.tab==='hand'&&!asTeacher()?'me':S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
+function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'||S.tab==='news'?(asTeacher()?'home':'me'):S.tab==='hand'&&!asTeacher()?'me':S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
 function skeleton(target=main,heights=[56,56,56,56]){target.setAttribute('aria-busy','true');target.innerHTML='<p class="sr">載入中</p>'+heights.map(h=>`<div class="sk" style="height:${h}px;margin-bottom:12px"></div>`).join('');}
 const chip=(group,value,label,cur)=>`<button type="button" class="chip" data-${group}="${value}" aria-pressed="${cur===value}">${label}</button>`;
 const empty=(text,action='')=>`<div class="empty">${ic('inbox')}<div>${text}</div>${action}</div>`;
@@ -1011,7 +1012,7 @@ const VIEW={
     loadSummary(mine);
   },
   me(){
-    main.innerHTML=`${typeof hwEntry==='function'?hwEntry():''}${typeof wishEntry==='function'?wishEntry():''}<h2>我在這堂課的紀錄</h2><div id="luckyMine"></div><div id="stats"></div><div id="list" style="margin-top:16px"></div>
+    main.innerHTML=`${typeof newsEntry==='function'?newsEntry():''}${typeof hwEntry==='function'?hwEntry():''}${typeof wishEntry==='function'?wishEntry():''}<h2>我在這堂課的紀錄</h2><div id="luckyMine"></div><div id="stats"></div><div id="list" style="margin-top:16px"></div>
       ${typeof memberEntry==='function'?memberEntry():''}
       ${nickForm()}
       ${typeof mailEntry==='function'?mailEntry():''}
@@ -1037,7 +1038,7 @@ const VIEW={
       const o=await api('overview');if(mine!==seq)return;main.removeAttribute('aria-busy');
       const max=Math.max(1,...o.week.map(w=>w.count));S.meet=o.meet||'';S.schedule=o.schedule;
       S.semesterWeeks=o.semesterWeeks??DEFAULT_SEMESTER_WEEKS;S.meetEdit=false;
-      main.innerHTML=`${typeof wishEntry==='function'?wishEntry(true):''}${meetCard()}<div id="weeklySummary"></div><h2>今天</h2><div class="tiles">
+      main.innerHTML=`${typeof newsEntry==='function'?newsEntry():''}${typeof wishEntry==='function'?wishEntry(true):''}${meetCard()}<div id="weeklySummary"></div><h2>今天</h2><div class="tiles">
           <div class="tile"><div class="k">訊息</div><div class="v">${o.today.messages} <small>則</small></div></div>
           <div class="tile"><div class="k">發言人數</div><div class="v">${o.today.people} <small>人</small></div></div>
           <div class="tile"><div class="k">上傳檔案</div><div class="v">${o.today.uploads} <small>個</small></div></div>
@@ -1113,7 +1114,7 @@ const VIEW={
     await scheduleLoaded;
   }
 };
-function render(){seq++;main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof wishNotice==='function')wishNotice();if(typeof hwNotice==='function')hwNotice();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
+function render(){seq++;main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof newsLeave==='function')newsLeave();if(typeof wishNotice==='function')wishNotice();if(typeof hwNotice==='function')hwNotice();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
 
 // The quickest way to the goal from here: fewer messages by writing more, or just more messages.
 function luckyNext(v){
@@ -1366,7 +1367,7 @@ main.addEventListener('click',async e=>{
   else if('person' in d){S.person={id:+d.person,name:d.name};S.kind='all';S.q='';S.tab='log';render();}
   else if('cast' in d){castDialog();}
   else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
-  else if('preview' in d){S.preview=true;S.tab='me';if(typeof hwRefreshInfo==='function')hwRefreshInfo();if(typeof wishRefreshInfo==='function')wishRefreshInfo();header();render();main.focus({preventScroll:true});}
+  else if('preview' in d){S.preview=true;S.tab='me';if(typeof newsRefreshInfo==='function')newsRefreshInfo();if(typeof hwRefreshInfo==='function')hwRefreshInfo();if(typeof wishRefreshInfo==='function')wishRefreshInfo();header();render();main.focus({preventScroll:true});}
   else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else d.retry==='boot'?boot():render();}
   else if('more' in d){
     const box=$('list'),params={...JSON.parse(box.dataset.params),offset:+d.more},label=t.innerHTML;
@@ -1454,7 +1455,7 @@ main.addEventListener('submit',e=>{
   }
 });
 
-$('unpreview').addEventListener('click',()=>{S.preview=false;S.tab='set';if(typeof hwRefreshInfo==='function')hwRefreshInfo();header();render();main.focus({preventScroll:true});});
+$('unpreview').addEventListener('click',()=>{S.preview=false;S.tab='set';if(typeof newsRefreshInfo==='function')newsRefreshInfo();if(typeof hwRefreshInfo==='function')hwRefreshInfo();header();render();main.focus({preventScroll:true});});
 
 // ---------- start ----------
 function loadSdk(){return new Promise((ok,fail)=>{const s=document.createElement('script');s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';s.onload=ok;s.onerror=()=>fail(Object.assign(new Error('LINE 元件載入失敗，請檢查網路。'),{code:'network'}));document.head.append(s);});}
@@ -1478,10 +1479,10 @@ async function boot(tab){
     // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
     if(S.info.teacher&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
-    if(S.preview&&typeof wishRefreshInfo==='function'){const preview=await api('init');S.info.wish=preview.wish;S.info.hw=preview.hw;S.info.member=preview.member;}
+    if(S.preview&&typeof wishRefreshInfo==='function'){const preview=await api('init');S.info.news=preview.news;S.info.wish=preview.wish;S.info.hw=preview.hw;S.info.member=preview.member;}
     const teacherView=S.info.teacher&&!S.preview,own=TABS[teacherView?'teacher':'student'].map(t=>t[0]);
     const toNick=!tab&&asked==='me'&&teacherView;
-    S.tab=tab||(asked==='wish'?'wish':asked==='hand'&&S.info.hw?'hand':toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
+    S.tab=tab||(asked==='news'&&S.info.news?'news':asked==='wish'?'wish':asked==='hand'&&S.info.hw?'hand':toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
     header();main.removeAttribute('aria-busy');$('tabs').hidden=false;render();
     if(toNick){const f=$('nickForm');f.scrollIntoView({block:'center'});$('nick').focus({preventScroll:true});}
     if(toPoke){const f=$('pokeForm');f.scrollIntoView({block:'center'});$('poke').focus({preventScroll:true});}
@@ -1494,6 +1495,7 @@ async function boot(tab){
 </script>
 <script src="roll.js?v=13fae98d01"></script>
 <script src="wish.js?v=57072c97a8"></script>
+<script src="news.js?v=fc701ab7c4"></script>
 <script src="seed.js?v=802a768c9f"></script>
 <script src="term.js?v=df1bf112b9"></script>
 <script src="mail.js?v=7ad7cb8d7e"></script>
