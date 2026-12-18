@@ -11,13 +11,13 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=b7adc1b682">
+<link rel="stylesheet" href="app.css?v=518de85c1d">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
 <div class="demo" id="demo" role="note" hidden>示範模式・假資料，不會真的傳送任何訊息</div>
-<div class="demo" id="preview" role="note" hidden>以學生身分預覽中：老師功能已關閉，資料是你自己的。學生看不到這個畫面。<button type="button" class="linkbtn" id="unpreview">回到老師畫面</button></div>
-<header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1></header>
+<div class="demo" id="preview" role="note" hidden>學生畫面預覽：老師功能先關閉，資料是你自己的</div>
+<header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1><button type="button" class="view-as" id="viewAs" hidden></button></header>
 <div class="stack" id="stack">
 <section class="break-notice notice" id="breakNotice" hidden></section>
 <section class="notice" id="termWelcome" aria-labelledby="termWelcomeTitle" hidden></section>
@@ -45,6 +45,7 @@ const P={
   video:'<rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2v8l-4-2"/>',
   audio:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
   down:'<path d="M12 4v12M6 11l6 6 6-6M5 20h14"/>', ok:'<path d="M5 12l5 5 9-10"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   send:'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
   alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
@@ -394,7 +395,8 @@ function greeting(){const h=new Date(Date.now()+8*3600e3).getUTCHours();
   return h>=5&&h<11?'早安！睡醒了沒？☀️':h>=11&&h<14?'吃飽了嗎？🍱':h>=14&&h<18?'午安～要有精神喔 💪':h>=18&&h<23?'晚安～今天辛苦了 🌙':'這麼晚還沒睡喔？🦉';}
 function header(){$('course').textContent=S.info.course;document.title=S.info.course+'・課堂頁面';
   const t=asTeacher();document.body.classList.toggle('student',!t);
-  $('who').textContent=t?'老師檢視':(S.info.nickname||'尚未設定暱稱')+'（你）・'+greeting();$('preview').hidden=!S.preview;todos();if(typeof termWelcome==='function')termWelcome();if(typeof memberNotice==='function')memberNotice();}
+  $('who').textContent=t?'老師檢視':(S.info.nickname||'尚未設定暱稱')+'（你）・'+greeting();$('preview').hidden=!S.preview;
+  $('viewAs').hidden=!S.info.teacher;$('viewAs').innerHTML=t?`${ic('eye')}看學生畫面`:'回老師畫面';todos();if(typeof termWelcome==='function')termWelcome();if(typeof memberNotice==='function')memberNotice();}
 // 下次要做的事: what the teacher confirmed from a 課堂縮影 (src/todo.js), soonest first, above every tab.
 // Each goes away by itself once the class it is due by ends.
 const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/${t.getUTCDate()}（${'日一二三四五六'[t.getUTCDay()]}）`;};
@@ -497,7 +499,7 @@ function actionbar(){
 const nickForm=()=>`<form class="card" id="nickForm" novalidate>
         <label class="f" for="nick" style="margin-top:0">在這堂課顯示的名字</label>
         <input class="t" id="nick" value="${esc(S.info.nickname)}" maxlength="20" autocomplete="nickname" aria-describedby="nickHelp">
-        <p class="hint" id="nickHelp">${asTeacher()?'學生在歷程裡看到的就是這個名字。':'建議用本名或學號加姓名，老師才認得出你。'}你在這堂課之前的紀錄也會一起改成新名字。</p>
+        <p class="hint" id="nickHelp">${asTeacher()?'學生在歷程裡看到的就是這個名字。':'建議用本名或學號加姓名，老師才認得出你。'}你在這堂課之前的紀錄也會一起改成新名字。${S.preview?'（預覽中也會真的改到你自己的名字。）':''}</p>
         <p class="err" id="nickErr" role="alert" hidden></p>
         <button class="btn primary block" style="margin-top:12px" type="submit">儲存暱稱</button>
       </form>`;
@@ -1095,7 +1097,7 @@ const VIEW={
         <form class="card" id="pokeForm" novalidate>
           <label class="f" for="poke" style="margin-top:0">私下傳給老師的訊息</label>
           <textarea class="t" id="poke" maxlength="300" aria-describedby="pokeHelp"></textarea>
-          <p class="hint" id="pokeHelp">只有老師看得到，不會出現在群組裡。</p>
+          <p class="hint" id="pokeHelp">只有老師看得到，不會出現在群組裡。${S.preview?'（預覽中送出的話，會私訊給你自己。）':''}</p>
           <p class="err" id="pokeErr" role="alert" hidden></p>
           <button class="btn primary block" style="margin-top:12px" type="submit">${ic('send')}送出</button>
         </form>
@@ -1210,10 +1212,8 @@ const setGroups=()=>[
         <button class="btn primary block" style="margin-top:16px" type="submit">儲存設定</button>
       </form></section>
       <section id="termSettings" hidden></section>`},
-  {id:'mine',icon:'🙋',tone:'ask',title:'我的暱稱與預覽',hint:`我在這堂課叫「${esc(S.info.nickname||'')}」`,body:`
-      <section>${nickForm()}</section>
-      <section><h3>學生看到的畫面</h3><p class="hint" style="margin-top:0">用學生的權限打開課堂頁：老師功能會被拒絕，看得到的範圍和學生一樣。只有你的手機會看到，群組裡不會出現任何訊息。<br>注意：在這裡改暱稱，改的是你自己在這堂課的名字（學生在歷程裡會看到）；戳戳會私訊給你自己。</p>
-        <button type="button" class="btn block" style="margin-top:12px" data-preview>預覽學生畫面</button></section>`}];
+  {id:'mine',icon:'🙋',tone:'ask',title:'我的暱稱',hint:`我在這堂課叫「${esc(S.info.nickname||'')}」`,body:`
+      <section>${nickForm()}</section>`}];
 async function loadCourses(){
   const box=$('courses');if(!box)return;skeleton(box,[56,56]);
   try{
@@ -1232,12 +1232,16 @@ main.addEventListener('toggle',e=>{
 },true);
 function render(){seq++;clearTimeout(deb);main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof newsLeave==='function')newsLeave();if(typeof wishNotice==='function')wishNotice();todos();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
 
-// Into and out of the student preview: one `init` as that person, then one paint, so nothing typed
-// meanwhile is painted over and the counts (homework, news, wishes) are that person's own.
+// Into and out of the student preview, from the header on any tab: the same tab as the other person sees it
+// (總覽 is the student's first tab, 設定 their 我的), and back to where the teacher was. One `init` as that
+// person, then one paint, so nothing typed meanwhile is painted over and the counts (homework, news, wishes)
+// are that person's own.
 async function previewTo(on){
-  const info=S.info,tab=on?'me':'set';
-  S.preview=on;S.tab=tab;S.at='';S.first='';S.summaryView='';S.summaryData=null;document.querySelector('.actionbar')?.remove?.();
-  seq++;header();tabs();skeleton();window.scrollTo(0,0);main.focus({preventScroll:true});
+  const info=S.info,from=S.tab;
+  const tab=on?{home:'log',set:'me'}[from]||from:S.twin?.[0]===from?S.twin[1]:{sum:'home',files:'log',me:'home'}[from]||from;
+  S.twin=on?[tab,from]:null;if(!on&&from==='files')S.kind='upload';
+  S.preview=on;S.tab=tab;S.at='';S.first='';S.person=null;S.select=false;S.picked.clear();S.summaryView='';S.summaryData=null;document.querySelector('.actionbar')?.remove?.();
+  seq++;header();tabs();skeleton();window.scrollTo(0,0);
   try{
     const next=await api('init');if(S.info!==info||S.preview!==on)return;
     for(const key of ['news','wish','hw','member'])info[key]=next[key];
@@ -1509,7 +1513,6 @@ main.addEventListener('click',async e=>{
   else if('person' in d){S.person={id:+d.person,name:d.name};S.kind='all';S.q='';S.tab='log';render();}
   else if('cast' in d){castDialog();}
   else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
-  else if('preview' in d)previewTo(true);
   else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else if(d.retry==='courses')loadCourses();else if(d.retry==='lucky')luckyMine();else d.retry==='boot'?boot():render();}
   else if('more' in d){
     const box=$('list'),params={...JSON.parse(box.dataset.params),offset:+d.more},label=t.innerHTML;
@@ -1597,7 +1600,7 @@ main.addEventListener('submit',e=>{
   }
 });
 
-$('unpreview').addEventListener('click',()=>previewTo(false));
+$('viewAs').addEventListener('click',()=>previewTo(!S.preview));
 
 // ---------- start ----------
 function loadSdk(){return new Promise((ok,fail)=>{const s=document.createElement('script');s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';s.onload=ok;s.onerror=()=>fail(Object.assign(new Error('LINE 元件載入失敗，請檢查網路。'),{code:'network'}));document.head.append(s);});}
