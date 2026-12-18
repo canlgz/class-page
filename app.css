@@ -553,3 +553,11 @@ body.staging{overflow:hidden}
 #newsBar[hidden]{display:none}
 body[data-tab=news]:has(#newsBar:not([hidden])) main{padding-bottom:calc(var(--nav-h) + 112px + env(safe-area-inset-bottom))}
 body[data-tab=news]:has(#newsBar:not([hidden])) .toast{bottom:calc(var(--nav-h) + 92px + env(safe-area-inset-bottom));z-index:65}
+
+/* 成員確認: how a person shows in LINE's own member list. */
+#memberBox .list{border:0;border-radius:0;background:none}
+#memberBox .mb-row{padding-left:0;padding-right:0}
+.mb-row .grow{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.mb-row select.t{flex:none;width:auto;margin-left:auto;padding:0 8px}
+.mb-pic{flex:none;width:36px;height:36px;border-radius:50%;object-fit:cover;background:var(--surface-2)}
+.mb-line{font-size:14px;line-height:1.5}

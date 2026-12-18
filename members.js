@@ -127,16 +127,18 @@ async function memberTeacherLoad(){
 // One group per person, in the order the teacher has to act on them.
 function mbGroups(v){
   const here=v.people.filter(p=>!p.left),done=s=>here.filter(p=>p.answered&&p.s===s);
-  return [['o','❌','沒選上，還在群組',done('o'),'請在 LINE 群組把他們移除，移除後會自動列到「已退群」。'],
+  return [['o','❌','沒選上，還在群組',done('o'),'照 LINE 名稱在群組的成員名單找到他們再移除，移除後會自動列到「已退群」。'],
     ['','❓',v.asking?'還沒回答':'還沒填',here.filter(p=>!p.answered),'可以對照學校的選課名單，直接在這裡幫他們標。'],
     ['w','⏳','等加簽',done('w'),''],['i','✅','已選上',done('i'),''],['a','👂','旁聽／助教',done('a'),''],
-    ['left','🚪','已退群',v.people.filter(p=>p.left).sort((a,b)=>b.leftDay.localeCompare(a.leftDay)),'']];
+    ['left','🚪','已退群',v.people.filter(p=>p.left).sort((a,b)=>b.leftDay.localeCompare(a.leftDay)),'LINE 名稱是退群前最後記到的。沒寫的是來不及記；他沒改過暱稱的話，暱稱就是當時的 LINE 名稱。']];
 }
 function mbRow(p){
   const real=[p.sid,p.name].filter(Boolean).join(' '),was=!p.answered&&p.s?`之前填：${MB_LABEL[p.s]}`:'';
   const meta=[real,was,p.byTeacher&&p.answered?'你標的':'',p.left?(p.leftDay?dayLabel(p.leftDay)+' 退群':'退群日期沒有記到'):''].filter(Boolean).map(esc).join('・');
-  return `<li class="rowline" style="flex-wrap:nowrap"><div class="grow" style="min-width:0;overflow-wrap:anywhere"><b>${esc(p.who)}</b>${meta?`<div class="hint" style="margin:0">${meta}</div>`:''}</div>
-    ${p.left?'':`<select class="t" style="width:auto;flex:none" data-who="${p.person}" aria-label="${esc(p.who)}的選課狀態"><option value="">還沒回答</option>${Object.entries(MB_LABEL).map(([s,l])=>`<option value="${s}" ${p.answered&&p.s===s?'selected':''}>${l}</option>`).join('')}</select>`}</li>`;
+  // The LINE name (and picture) is how this person shows in the group's member list; the nickname is not there.
+  const line=p.line?`<div class="mb-line">LINE${p.line===p.who?' 名稱相同':`：<b>${esc(p.line)}</b>`}</div>`:'';
+  return `<li class="rowline mb-row">${p.pic?`<img class="mb-pic" src="${esc(p.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div class="grow"><b>${esc(p.who)}</b>${line}${meta?`<div class="hint" style="margin:0">${meta}</div>`:''}</div>
+    ${p.left?'':`<select class="t" data-who="${p.person}" aria-label="${esc(p.who)}的選課狀態"><option value="">還沒回答</option>${Object.entries(MB_LABEL).map(([s,l])=>`<option value="${s}" ${p.answered&&p.s===s?'selected':''}>${l}</option>`).join('')}</select>`}</li>`;
 }
 function mbPaint(open=new Set()){
   const box=$('memberBox'),v=MB.data;if(!box||!v)return;box.removeAttribute('aria-busy');
@@ -145,7 +147,7 @@ function mbPaint(open=new Set()){
     <p class="hint" style="margin-top:0">${v.asking?`確認中（${dayLabel(v.asking)} 開始）。同學打開課堂頁就會被問有沒有選上。`:'加退選結束後按「開始確認」，同學打開課堂頁就會被問有沒有選上。群組不會收到訊息。'}</p>
     ${groups.map(([id,icon,label,people,hint])=>`<details data-group="${id}" ${open.has(id)?'open':''}><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer"><span aria-hidden="true">${icon}</span><span class="grow">${label}</span><b class="num">${people.length}</b><span aria-hidden="true">›</span></summary>
       ${hint?`<p class="hint">${hint}</p>`:''}<ul class="list" style="margin-bottom:12px">${people.map(mbRow).join('')}</ul></details>`).join('')||'<p>名單上還沒有同學。</p>'}
-    ${v.unlisted?`<p class="hint">群組裡另外有 ${v.unlisted} 位不在這份名單，可能是還沒說過話的人，或上一屆的同學。LINE 不會告訴機器人他們是誰。</p>`:''}
+    ${v.unlisted?`<p class="hint">群組裡另外有 ${v.unlisted} 位不在這份名單，可能是還沒說過話的人，或上一屆的同學。LINE 不會告訴機器人他們是誰；對照群組的成員名單，LINE 名稱沒出現在這裡的就是他們。</p>`:''}
     <div class="rowline" style="margin:12px 0 8px"><button type="button" class="btn" data-mb="copy">複製公告文字</button><button type="button" class="btn${v.asking?'':' primary'}" data-mb="ask">${v.asking?'結束確認':'開始確認'}</button></div>
     <p class="hint">沒選上和已退群的人，不會再列入作業未交、提醒、抽籤和點名。之前的紀錄都還在。</p></div>`;
   const opened=()=>new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.group));
@@ -186,7 +188,8 @@ function mbCopy(){
 // ---------- demo ----------
 // ?demo&newbie: a student who has not filled in the form. ?demo&confirm: the question after 加退選.
 const DMB={asking:QUERY.has('confirm')?today:'',mine:QUERY.has('newbie')?{}:{sid:'113002101',name:'陳語彤',s:'i',old:QUERY.has('confirm')},
-  marks:{4:['o',1],5:['i',1],6:['w',1],7:['a',1]},left:[{person:90,who:'小華',sid:'113002188',name:'周建華',s:'o',answered:true,byTeacher:false,left:true,leftDay:taipei(-3)},{person:91,who:'阿明',sid:'',name:'',s:'',answered:false,byTeacher:false,left:true,leftDay:''}]};
+  marks:{4:['o',1],5:['i',1],6:['w',1],7:['a',1]},left:[{person:90,who:'小華',line:'Hua 🌊',sid:'113002188',name:'周建華',s:'o',answered:true,byTeacher:false,left:true,leftDay:taipei(-3)},{person:91,who:'阿明',line:'',sid:'',name:'',s:'',answered:false,byTeacher:false,left:true,leftDay:''}]};
+const DMB_LINE={4:'Bob.L',5:'晴天☀️',6:'張'}; // the rest use their LINE name as nickname
 function demoMemberInfo(teacher){
   if(teacher)return {asking:!!DMB.asking};
   const m=DMB.mine;return {need:!m.s?'setup':m.s==='o'?'out':DMB.asking&&m.old?'confirm':'',s:m.s||'',asking:!!DMB.asking};
@@ -203,6 +206,6 @@ function demoMember(action,b){
   if(action==='memberMark'){if(b.s)DMB.marks[b.person]=[b.s,2];else delete DMB.marks[b.person];}
   const roster=typeof demoTermRoster==='function'?demoTermRoster():DEMO_PEOPLE.map((who,i)=>({person:i+3,who}));
   return {asking:DMB.asking,unlisted:2,people:roster.map(({person,who})=>{
-    const [s,k]=DMB.marks[person]||['',0];return {person,who,sid:s?'1130021'+String(person).padStart(2,'0'):'',name:s?who:'',s,answered:!!s&&(!!k||!DMB.asking),byTeacher:k===2,left:false,leftDay:''};
+    const [s,k]=DMB.marks[person]||['',0];return {person,who,line:DMB_LINE[person]??who,pic:'',sid:s?'1130021'+String(person).padStart(2,'0'):'',name:s?who:'',s,answered:!!s&&(!!k||!DMB.asking),byTeacher:k===2,left:false,leftDay:''};
   }).concat(DMB.left)};
 }
