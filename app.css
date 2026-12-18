@@ -1,4 +1,7 @@
 /* 課堂頁面的樣式：正式頁面（index.html）與原型（prototype/）共用。 */
+/* 版面規則（改畫面前先看，README「版面規則」有說明）：
+   區塊標題用 h2；進子畫面用 .entry（.entries 兩欄方塊、.rows 一列一項）；少用或很長的內容收進 .fold；
+   一個區塊只有一顆 .btn.primary；可以按的東西至少 44px 高；字不小於 12px（座位格除外）。 */
 :root{
   --bg:#f6f8fa; --surface:#ffffff; --surface-2:#eef1f4; --ink:#1f2328; --ink-2:#59636e;
   --line:#d0d7de; --brand:#0f3d6e; --on-brand:#ffffff; --brand-soft:#e3edf7;
@@ -31,15 +34,29 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .role button[aria-pressed=true]{background:var(--brand);color:var(--on-brand);font-weight:600}
 .demo{background:var(--warn-soft);color:var(--warn);font-size:12px;text-align:center;padding:2px var(--s4)}
 main{padding:var(--s4) var(--s4) calc(var(--nav-h) + 88px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
-/* 下次要做的事 above every tab (index.html todos()); it scrolls away with the page. */
-.todos{max-width:640px;margin:var(--s4) auto 0;padding:0 var(--s4)}
-.todos>*{background:var(--warn-soft)}
-.todos h2{margin:0;padding:var(--s3) var(--s4) var(--s1);font-size:14px;color:var(--warn);border-radius:var(--radius) var(--radius) 0 0}
-.todos ul{margin:0;padding:0 var(--s4) var(--s3);list-style:none;border-radius:0 0 var(--radius) var(--radius)}
-.todos li{display:flex;gap:var(--s3);justify-content:space-between;align-items:baseline;padding:3px 0;font-size:15px;line-height:1.5}
-.todos li+li{border-top:1px dashed color-mix(in srgb,var(--warn) 25%,transparent)}
-.todos .due{flex:none;font-size:12px;color:var(--warn);white-space:nowrap}
-.todos:not([hidden])+main{padding-top:var(--s3)}
+/* Every notice above the tabs sits in one column with one width and one gap. It scrolls away with the page. */
+.stack{max-width:640px;margin:0 auto;padding:0 var(--s4);display:grid;gap:var(--s2)}
+.stack>*{min-width:0}
+.stack:has(>:not([hidden])){padding-top:var(--s3)}
+.notice{background:var(--warn-soft);border-radius:var(--radius);padding:var(--s3) var(--s4)}
+.notice[hidden]{display:none}
+.notice h2{margin:0;font-size:14px;line-height:1.5;color:var(--warn)}
+.notice p{margin:var(--s1) 0 0;font-size:15px}
+.notice .rowline{margin-top:var(--s2)}
+/* 下次要做的事: one line (the nearest item) that opens to the whole list (index.html todos()). */
+.todos{padding:0}
+.todo-head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:var(--s2);width:100%;min-height:52px;padding:var(--s2) var(--s4);cursor:pointer;border-radius:var(--radius)}
+.todo-head:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.todo-head .grow{display:grid}
+.todo-head b{font-size:13px;line-height:1.5;color:var(--warn)}
+.todo-next{font-size:15px;line-height:1.5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.todo-head .due{align-self:end}
+.chev{width:18px!important;height:18px!important;color:var(--ink-2);transition:transform .15s}
+[aria-expanded=true]>.chev,details[open]>summary>.chev{transform:rotate(180deg)}
+.todos ul{margin:0;padding:0 var(--s4) var(--s2);list-style:none}
+.todos li{display:flex;gap:var(--s3);justify-content:space-between;align-items:baseline;padding:6px 0;font-size:15px;line-height:1.5;border-top:1px solid color-mix(in srgb,var(--warn) 18%,transparent)}
+.todos li .linkbtn{padding:0;font-weight:600;text-align:left;min-height:44px;margin:-10px 0;overflow-wrap:anywhere}
+.due{flex:none;font-size:12px;color:var(--warn);white-space:nowrap}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);
   display:flex;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;border:0;background:transparent;min-height:var(--nav-h);display:flex;flex-direction:column;align-items:center;
@@ -49,15 +66,62 @@ nav.tabs button[aria-current=page]::before{content:"";position:absolute;top:0;le
 nav.tabs button:active{background:var(--surface-2)}
 
 /* ---- pieces ---- */
-h2{font-size:15px;margin:var(--s5) 0 var(--s2);color:var(--ink-2);font-weight:600}
+h2{font-size:16px;line-height:1.5;margin:var(--s5) 0 var(--s2);color:var(--ink);font-weight:700;display:flex;align-items:baseline;gap:var(--s2);flex-wrap:wrap}
+h2 .count{margin-left:auto;font-size:13px;font-weight:600;color:var(--warn)}
 h2:first-child{margin-top:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4)}
 .card + .card{margin-top:var(--s3)}
+
+/* Ways into a sub-screen. Students see two columns of tiles (.entries), the teacher a list (.rows). */
+.entries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
+.rows{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.entry{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:72px;padding:var(--s3);text-align:left;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);color:var(--ink)}
+.entry[hidden]{display:none}
+.entry:active,.fold>summary:active{background:var(--surface-2)}
+.entry:disabled{opacity:.65;cursor:default}
+.entry-icon{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--tone,var(--surface-2));font-size:22px;line-height:1}
+.entry-text{flex:1;min-width:0;display:grid}
+.entry-text b,.entry-text strong{font-size:15px;line-height:1.4}
+.entry-text .hint{margin:0;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.is-due .entry-text .hint{color:var(--warn);font-weight:600}
+.entry[aria-expanded=true]{border-color:var(--brand);background:var(--brand-soft)}
+[data-tone=hand]{--tone:#e3eefb}[data-tone=news]{--tone:#d9f2eb}[data-tone=wish]{--tone:#e6f1de}
+[data-tone=poke]{--tone:#ffeed6}[data-tone=me]{--tone:#eeeafe}[data-tone=ask]{--tone:#ffe6ee}
+@media (prefers-color-scheme:dark){
+  [data-tone=hand]{--tone:#1b3350}[data-tone=news]{--tone:#12403a}[data-tone=wish]{--tone:#26402a}
+  [data-tone=poke]{--tone:#47341a}[data-tone=me]{--tone:#332b58}[data-tone=ask]{--tone:#4a2433}
+}
+.rows .entry{border:0;border-radius:0;min-height:60px;padding:var(--s2) var(--s4)}
+.rows>*+*{border-top:1px solid var(--line)!important}
+.rows .entry::after{content:"›";color:var(--ink-2);font-size:18px}
+.rows .entry:focus-visible,.fold>summary:focus-visible{outline-offset:-3px}
+
+/* Long or rarely used parts, closed until asked for. */
+.fold{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.fold+.fold{margin-top:var(--s2)}
+.rows .fold{border:0;border-radius:0;margin:0}
+.fold>summary{display:flex;align-items:center;gap:10px;min-height:60px;padding:var(--s2) var(--s4);cursor:pointer;list-style:none;border-radius:inherit}
+.fold>summary::-webkit-details-marker{display:none}
+.fold-body{padding:var(--s1) var(--s4) var(--s4)}
+/* What a fold holds needs no second frame. */
+.fold-body .card{border:0;border-radius:0;padding:0;background:none}
+.fold-body>section+section{border-top:1px solid var(--line);margin-top:var(--s4);padding-top:var(--s4)}
+.fold-body h3{margin:0 0 var(--s2);font-size:15px}
+.more{margin-top:var(--s2)}
+.more>summary{display:flex;align-items:center;gap:4px;min-height:44px;font-size:14px;font-weight:600;color:var(--brand);cursor:pointer;list-style:none}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary .chev{color:inherit}
+.luckycard .more>summary{color:inherit;margin-bottom:-8px}
+.more .hint{white-space:pre-line}
+.subhead{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s3)}
+.subhead h2{margin:0;font-size:19px;min-width:0}
+.next-class .big{margin:0}
 .search{position:relative}
 .search svg{position:absolute;left:12px;top:13px;color:var(--ink-2)}
 .search input{width:100%;min-height:48px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:0 var(--s3) 0 44px}
 .chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) 0}
-.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;min-height:40px;padding:0 var(--s4);font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;min-height:44px;padding:0 var(--s4);font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .chip[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:600}
 .chip svg{width:16px;height:16px}
 .day{font-size:13px;color:var(--ink-2);margin:var(--s4) 0 var(--s2);font-weight:600}
@@ -70,6 +134,12 @@ h2:first-child{margin-top:0}
 .text{overflow-wrap:anywhere;white-space:pre-wrap}
 a.ext{color:var(--brand);text-decoration:underline;overflow-wrap:anywhere}
 .num{font-variant-numeric:tabular-nums}
+.log-head{display:flex;align-items:center;gap:var(--s2)}
+.log-head .meta{flex:1;min-width:0}
+button.filebox{width:100%;min-height:44px;border:0;text-align:left;color:inherit;cursor:pointer}
+button.filebox:active{background:var(--line)}
+.filebox .get{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--brand)}
+.filebox .get svg{width:18px;height:18px}
 .filebox{display:flex;align-items:center;gap:var(--s2);background:var(--surface-2);border-radius:8px;padding:var(--s2) var(--s3);margin-top:var(--s1);font-size:14px}
 .filebox span{overflow-wrap:anywhere;flex:1;min-width:0}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;min-height:44px;padding:0 var(--s4);font-size:14px;font-weight:600;
@@ -79,6 +149,7 @@ a.ext{color:var(--brand);text-decoration:underline;overflow-wrap:anywhere}
 .btn.primary:active{opacity:.85}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .btn.block{width:100%;min-height:48px}
+.btn.grow{flex:1}
 .empty{text-align:center;color:var(--ink-2);padding:var(--s6) var(--s4)}
 .empty svg{width:36px;height:36px;margin-bottom:var(--s2)}
 .empty .btn{margin-top:var(--s3)}
@@ -92,13 +163,18 @@ textarea.t{min-height:96px;resize:vertical}
 .tile .k{font-size:13px;color:var(--ink-2)}
 .tile .v{font-size:26px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
 .tile .v small{font-size:13px;font-weight:400;color:var(--ink-2)}
+/* Four small numbers in one line: 今天 and 我的紀錄. */
+.tiles.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.four .tile{border:0;border-radius:0;background:none;padding:var(--s3) var(--s1);text-align:center}
+.four .tile+.tile{border-left:1px solid var(--line)}
+.four .tile .k{font-size:12px;white-space:nowrap}.four .tile .v{font-size:20px}.four .tile .v small{font-size:12px}
 .bars{display:flex;align-items:flex-end;gap:var(--s2);height:120px;margin-top:var(--s3)}
 .bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;height:100%;font-size:12px;color:var(--ink-2)}
 .bars i{display:block;width:100%;max-width:32px;background:var(--brand);border-radius:4px 4px 0 0;min-height:2px}
 .bars .today i{background:var(--ok)}
 .tag{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
 .tag svg{width:14px;height:14px;stroke-width:2.4}
-.tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.no{background:var(--danger-soft);color:var(--danger)}
+.tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.no{background:var(--danger-soft);color:var(--danger)} .tag.wait{background:var(--warn-soft);color:var(--warn)}
 .rowbtn{all:unset;box-sizing:border-box;display:flex;gap:var(--s3);align-items:center;width:100%;cursor:pointer}
 .rowbtn:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 .check{width:24px;height:24px;margin-top:2px;accent-color:var(--brand);flex:none}
@@ -119,7 +195,6 @@ textarea.t{min-height:96px;resize:vertical}
 @keyframes sk{0%{background-position:100% 0}100%{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}.toast,.btn{transition:none}}
 .linkbtn{border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;padding:4px 8px;min-height:32px;cursor:pointer}
-.meet-schedule-link{min-height:44px}
 #scheduleForm{color-scheme:light dark}
 .schedule-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
 .schedule-times input.t{min-width:0}
@@ -253,7 +328,7 @@ textarea.t{min-height:96px;resize:vertical}
 /* ---- 學生版：呼應學生的群組選單（暖色漸層、圓角、每個分頁一種顏色）。老師版不受影響。 ---- */
 body.student{
   --bg:#fff8f3; --surface-2:#fbefe9; --line:#f0dcd3; --brand:#cf3a60; --on-brand:#ffffff; --brand-soft:#ffe6ee;
-  --ring:#cf3a60; --radius:16px; --sun:#ff9a62; --rose:#ff6f91;
+  --ring:#cf3a60; --radius:16px; --sun:#c2410c; --rose:#cf3a60;
 }
 @media (prefers-color-scheme:dark){body.student{
   --bg:#140f12; --surface:#1d1619; --surface-2:#2a2025; --line:#3a2c32; --brand:#ff8fab; --on-brand:#1d1016;
@@ -262,7 +337,7 @@ body.student{
 body.student .top{background:linear-gradient(135deg,var(--sun),var(--rose));border-bottom:0;color:#fff;
   border-radius:0 0 20px 20px;padding-bottom:var(--s3)}
 body.student .top h1{font-size:18px}
-body.student .top small{color:#fff3ea;font-size:13px}
+body.student .top small{color:#fff;font-size:13px}
 body.student main{padding-top:var(--s4)}
 body.student .card{border-radius:var(--radius)}
 body.student .btn{border-radius:12px}
@@ -308,11 +383,12 @@ body.student[data-tab=files]{--brand:#0c447c;--brand-soft:#e6f1fb}
 }
 
 /* 🌟 推薦 */
-.star{flex:0 0 auto;align-self:center;border:1px solid var(--line);background:var(--surface);border-radius:999px;min-height:36px;min-width:44px;padding:0 10px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.star{flex:0 0 auto;position:relative;border:1px solid var(--line);background:var(--surface);border-radius:999px;min-height:30px;min-width:44px;padding:0 10px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 button.star{cursor:pointer}
+button.star::after{content:"";position:absolute;inset:-7px -2px} /* a 44px target around a small pill */
+button.star:not(.on){filter:grayscale(1);opacity:.75}
 .star.on{background:#fff7d6;border-color:#f0c64a;color:#7a5600;font-weight:600}
 span.star{display:inline-flex;align-items:center}
-.acts{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s2);flex:0 0 auto}
 .tpick{color:#7a5600;background:#fff7d6;border-radius:999px;padding:0 8px;font-weight:600}
 @media (prefers-color-scheme:dark){.star.on,.tpick{background:#3d3210;border-color:#8a6d1f;color:#f5d77a}}
 
@@ -328,10 +404,8 @@ span.star{display:inline-flex;align-items:center}
 .note-hide{font-size:13px;color:var(--brand);padding:0 4px}
 
 /* 許願樹：果實在格線內排列，樹冠隨數量長高；清單保留完整卡片。 */
-.wish-entry{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;color:var(--ink);background:var(--ok-soft);border-color:var(--ok)}
-.wish-entry strong{font-size:18px}.wish-entry .hint{display:block;color:var(--ink-2)}.wish-entry-icon{font-size:36px}
-.wish-entry:disabled{opacity:.6;cursor:default}.wish-dev-tag{font-size:12px;vertical-align:middle}.wish-dev{text-align:center;padding:32px 16px}.wish-dev p{line-height:1.7}.wish-dev-notice{padding:12px;background:var(--surface-2);border-radius:10px}
-.wish-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}.wish-heading h2{margin:0;font-size:23px}.wish-heading .btn{padding:0 12px}
+.wish-dev-tag{font-size:12px;vertical-align:middle}.wish-dev{text-align:center;padding:32px 16px}.wish-dev p{line-height:1.7}.wish-dev-notice{padding:12px;background:var(--surface-2);border-radius:10px}
+.wish-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:var(--s3)}.wish-heading h2{margin:0;font-size:19px}.wish-heading .btn{padding:0 12px}
 .wish-count{margin-top:16px}
 .wish-tree{--leaf:#cfe6c2;--leaf-2:#bcdcac;--leaf-3:#e3f2da;--wood:#8b6345;--wood-2:#74513a;--bump:28px;position:relative;isolation:isolate;margin:48px auto 0;padding-bottom:128px}
 .wish-tree.is-small{max-width:264px}
@@ -372,10 +446,11 @@ span.star{display:inline-flex;align-items:center}
 @media (prefers-color-scheme:dark){.wish-tree{--leaf:#244532;--leaf-2:#2d543d;--leaf-3:#1c3727;--wood:#a37b59;--wood-2:#86633f}.wish-roots{color:#c6dfbe}.wish-card{box-shadow:0 4px 10px #0005}}
 
 /* New wishes: a dismissible notice, quiet entry dots, and fruit/list markers. */
-.wish-notice{display:flex;align-items:center;max-width:608px;margin:12px auto 0;padding:4px 6px 4px 12px;border-radius:12px;background:var(--brand-soft);color:var(--brand)}
+.wish-notice{display:flex;align-items:center;padding:0 4px 0 var(--s4);border-radius:var(--radius);background:var(--brand-soft);color:var(--brand)}
 .wish-notice[hidden]{display:none}.wish-notice button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;min-height:44px}
-.wish-notice-open{flex:1;text-align:left;font-size:14px!important;line-height:1.6}.wish-notice-close{flex:0 0 44px;font-size:22px!important}
-.wish-notice button:focus-visible{outline:3px solid var(--ring);border-radius:8px}.wish-entry,#tabs button{position:relative}
+.wish-notice-open{flex:1;padding:0;text-align:left;font-size:14px!important;line-height:1.6}.wish-notice-close{flex:0 0 44px;font-size:22px!important}
+.wish-notice button:focus-visible{outline:3px solid var(--ring);border-radius:8px}#tabs button{position:relative}
+.entry .wish-dot{position:absolute;top:10px;left:46px}
 .wish-dot{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d83c46}
 #tabs .wish-dot{position:absolute;top:6px;left:calc(50% + 9px)}
 .wish-new-dot{position:absolute;top:0;right:0;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#b72736;color:#fff;font-size:11px;line-height:1;box-shadow:0 0 0 2px var(--surface)}
@@ -408,10 +483,10 @@ body.staging{overflow:hidden}
 @keyframes seed-fall{from{transform:translateY(-62vh) rotate(-150deg)}}
 @media (max-width:700px){.seed-scene{flex-direction:column;align-items:center;padding:0 var(--s5)}.seed-scene svg{flex:0 1 30%;order:2}.seed-say{flex:1 1 auto;width:100%;align-self:auto}}
 @media (prefers-reduced-motion:reduce){.seed-ground i{animation:none}}
-#seedSettings h2{margin-top:var(--s5)}
+#scheduleSettings,#weeklySummary,#luckyMine{scroll-margin-top:90px}
 
 /* Keep the live class notice visible above every tab, including roll call. */
-.break-notice{background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:var(--radius);padding:12px 16px;width:min(608px,calc(100% - 32px));margin:var(--s4) auto 0;font-size:15px}
+.break-notice{background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:var(--radius);padding:10px 16px;font-size:15px}
 .break-notice p{margin:0;overflow-wrap:anywhere}.break-notice p+p{margin-top:4px}.break-notice p:last-child{font-weight:700;color:var(--ink)}
 .break-row{display:flex;justify-content:space-between;gap:12px;width:100%;padding:14px;background:var(--surface);color:inherit;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer}
 #breakSettings{scroll-margin-top:90px}#breakSettings summary{padding:12px 14px;cursor:pointer}

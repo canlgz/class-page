@@ -5,15 +5,15 @@ const M={step:'',email:''};
 const mailErr=(id,field,text)=>{const el=$(id);if(!el)return;el.textContent=text;el.hidden=false;const f=$(field);if(f){f.setAttribute('aria-invalid','true');f.focus();}};
 
 // ---------- the student's own address ----------
-const mailEntry=()=>S.info.mail?'<h2 id="mailTitle">我的信箱</h2><div id="mailBox"></div>':'';
+const mailEntry=()=>S.info.mail?fold({id:'mailFold',icon:'✉️',tone:'hand',title:'我的信箱',hint:'讀取中…',body:'<div id="mailBox"></div>'}):'';
 async function mailLoad(){
   const box=$('mailBox');if(!box)return;skeleton(box,[96]);
   try{const r=await api('mailMine');if($('mailBox')===box){M.step='';mailPaint(r);}}
-  catch(error){if($('mailBox')!==box)return;box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mailAgain" style="margin-top:12px">再試一次</button></div>`;
+  catch(error){if($('mailBox')!==box)return;foldHint('mailFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mailAgain" style="margin-top:12px">再試一次</button></div>`;
     $('mailAgain').addEventListener('click',mailLoad);}
 }
 function mailPaint(mine){
-  const box=$('mailBox');if(!box)return;box.removeAttribute('aria-busy');
+  const box=$('mailBox');if(!box)return;box.removeAttribute('aria-busy');foldHint('mailFold',mine.email||'還沒設定，填了老師才寄得到');
   if(M.step==='code'){
     box.innerHTML=`<form class="card" id="mailCodeForm" novalidate>
       <label class="f" for="mailCode" style="margin-top:0">輸入信裡的六位數驗證碼</label>
@@ -70,8 +70,7 @@ function mailPaint(mine){
 }
 
 // ---------- the teacher writes ----------
-const mailTeacherEntry=()=>S.info.mail?`<h2>寄信給同學</h2><div class="card"><p class="hint" style="margin-top:0">私下聯絡同學，一人一封，彼此看不到還寄給了誰，不花 LINE 訊息額度。</p>
-  <button type="button" class="btn block" style="margin-top:12px" id="mailOpen">${ic('send')}寫信</button></div>`:'';
+const mailTeacherEntry=()=>S.info.mail?entry({icon:'✉️',tone:'hand',title:'寄信給同學',hint:'一人一封，彼此看不到，不花 LINE 額度',attrs:'id="mailOpen"'}):'';
 function mailTeacherReady(){const b=$('mailOpen');if(b)b.addEventListener('click',mailDialog);}
 async function mailDialog(){
   const close=sheet(`<h3 id="sheetTitle">寄信給同學</h3><div id="mailWrite"><div class="sk" style="height:160px"></div></div>

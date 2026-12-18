@@ -3,9 +3,9 @@ let termWorking=false;
 function termPaint(box,v,expanded=false){
   if(!v.allowed){box.hidden=true;box.innerHTML='';return;}
   box.hidden=false;
-  box.innerHTML=`<h2>🎓 開新學期</h2><div class="card">
+  box.innerHTML=`<h3>🎓 開新學期</h3><div class="card">
     <p class="hint">${v.pending?'上次沒有做完。可以接著完成。':'把上一屆的資料先收好，再開始新的學期。'}</p>
-    ${v.setup?.available?'<button type="button" class="linkbtn" data-term="setup">這是接續以前開過的課嗎？</button>':''}
+    ${v.setup?.available?'<button type="button" class="linkbtn" style="display:block;padding-left:0;min-height:44px" data-term="setup">這是接續以前開過的課嗎？</button>':''}
     ${v.setup?.closing?'<p class="hint">上一屆還沒收好</p><button type="button" class="btn" data-term="'+(v.setup.available?'setup':'finishClose')+'">繼續完成</button>':
       v.setup?.canClose?'<button type="button" class="btn" data-term="close">把上一屆收起來…</button>':''}
     ${v.seeds?'<button type="button" class="btn" data-term="seeds">再帶一次選好的種子</button>':''}
@@ -60,7 +60,7 @@ async function loadTermStatus(box,expanded=false,focus){
   }catch(error){
     if($('termSettings')!==box)return;
     box.hidden=error.code==='bad_request';
-    box.innerHTML=box.hidden?'':'<h2>🎓 開新學期</h2>'+problem(error,'view');
+    box.innerHTML=box.hidden?'':'<h3>🎓 開新學期</h3>'+problem(error,'view');
   }
 }
 function termDialog(box,v){
@@ -246,7 +246,7 @@ function termWelcome(){
   const box=$('termWelcome'),course=DEMO?demo.course:auth.course;
   box.hidden=!asTeacher()||!S.info.termSetup||termDismissed.has(course);
   if(box.hidden)return;
-  box.innerHTML=`<h2 id="termWelcomeTitle">👋 這是新的課堂群組</h2><div class="row" style="margin:0;padding:8px 16px 16px;border-radius:0 0 var(--radius) var(--radius)">
+  box.innerHTML=`<h2 id="termWelcomeTitle">👋 這是新的課堂群組</h2><div class="rowline">
     <button type="button" class="btn primary" data-setup="start">開始設定</button>
     <button type="button" class="linkbtn" data-setup="later">晚點再說</button></div>`;
   box.onclick=e=>{

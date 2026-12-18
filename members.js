@@ -3,7 +3,7 @@
 // Nothing is posted in the group. Shared LIFF helpers live in index.html. A backend without info.member
 // shows none of it. Buttons carry data-mb / data-who: index.html's own handler acts on data-person.
 const MB_LABEL={i:'已選上',w:'等加簽',a:'旁聽／助教',o:'沒選上'};
-const MB={data:null,asked:new Set()};
+const MB={data:null,saving:false,asked:new Set()}; // `saving`: one answer at a time
 const mbCourse=()=>DEMO?demo.course:auth.course;
 const mbErr=(text,field)=>{const el=$('mbErr');if(!el)return;el.textContent=text;el.hidden=false;const f=field&&$(field);if(f){f.setAttribute('aria-invalid','true');f.focus();}};
 
@@ -15,16 +15,17 @@ function memberNotice(){
   const box=$('memberNotice'),m=S.info.member;if(!box)return;
   box.hidden=!m||asTeacher()||!m.need;
   if(box.hidden){box.innerHTML='';return;}
-  const body=inner=>`<div style="padding:4px 16px 16px;border-radius:0 0 var(--radius) var(--radius)">${inner}</div>`;
-  box.innerHTML=m.need==='setup'?`<h2 id="memberNoticeTitle">👋 先認識一下你</h2>${body(`<p style="margin:0 0 12px">填學號和姓名，老師才知道你是誰。一分鐘就好。</p><button type="button" class="btn primary" data-mb="form">開始填寫</button>`)}`
-    :m.need==='confirm'?`<h2 id="memberNoticeTitle">✋ 加退選結束了，你有選上這門課嗎？</h2>${body(`<div class="row" style="margin:8px 0 0;flex-wrap:wrap;gap:8px"><button type="button" class="btn primary" data-mb="answer" data-s="i">有選上</button><button type="button" class="btn" data-mb="answer" data-s="a">旁聽／助教</button><button type="button" class="btn" data-mb="answer" data-s="o">沒選上</button></div>`)}`
-    :`<h2 id="memberNoticeTitle">🌿 這學期你沒有選上這門課</h2>${body(`<p style="margin:0 0 8px">謝謝你來過。現在可以退出這個 LINE 群組了。</p><button type="button" class="linkbtn" style="padding-left:0;min-height:44px" data-mb="form">我其實有選上，改一下</button>`)}`;
+  box.innerHTML=m.need==='setup'?`<h2 id="memberNoticeTitle">👋 先認識一下你</h2><p>填學號和姓名，老師才知道你是誰。一分鐘就好。</p><div class="rowline"><button type="button" class="btn primary" data-mb="form">開始填寫</button></div>`
+    :m.need==='confirm'?`<h2 id="memberNoticeTitle">✋ 加退選結束了，你有選上這門課嗎？</h2><div class="rowline"><button type="button" class="btn primary" data-mb="answer" data-s="i">有選上</button><button type="button" class="btn" data-mb="answer" data-s="a">旁聽／助教</button><button type="button" class="btn" data-mb="answer" data-s="o">沒選上</button></div>`
+    :`<h2 id="memberNoticeTitle">🌿 這學期你沒有選上這門課</h2><p>謝謝你來過。現在可以退出這個 LINE 群組了。</p><button type="button" class="linkbtn" style="padding-left:0;min-height:44px" data-mb="form">我其實有選上，改一下</button>`;
   box.onclick=e=>{
-    const b=e.target.closest('button[data-mb]');if(!b||b.disabled)return;
+    const b=e.target.closest('button[data-mb]');if(!b||b.disabled||MB.saving)return;
     if(b.dataset.mb==='form')return memberForm();
+    MB.saving=true;const others=[...box.querySelectorAll?.('button')||[]].filter(x=>x!==b);others.forEach(x=>{x.disabled=true;});
     busy(b,async()=>{
-      try{mbSaved(await api('memberSave',{s:b.dataset.s}));toast('已回覆：'+MB_LABEL[b.dataset.s]);main.focus({preventScroll:true});}
+      try{const r=await api('memberSave',{s:b.dataset.s});MB.saving=false;mbSaved(r);toast('已回覆：'+MB_LABEL[b.dataset.s]);main.focus({preventScroll:true});}
       catch(error){toast(error.message,'alert');}
+      finally{MB.saving=false;others.forEach(x=>{x.disabled=false;});}
     });
   };
   // Opens by itself once per visit, never in the teacher's preview.
@@ -33,9 +34,13 @@ function memberNotice(){
 function mbSaved(r){
   S.info.member={need:r.need,s:r.s,asking:r.asking};
   const renamed=r.nickname!==S.info.nickname;S.info.nickname=r.nickname;header();
-  if(S.tab==='me'||(renamed&&S.tab==='log'))render();
+  if(renamed&&S.tab==='log')return render();
+  if(S.tab!=='me')return;
+  // Only the lines that changed: a 戳戳 or an address being typed on this screen must stay.
+  const b=$('memberOpen');if(b){b.outerHTML=memberEntry();memberReady();}
+  foldHint('nickFold',r.nickname);if(renamed&&$('nick'))$('nick').value=r.nickname;
 }
-const memberEntry=()=>S.info.member?`<h2>我的資料</h2><button type="button" class="card wish-entry" id="memberOpen"><span class="wish-entry-icon" aria-hidden="true">🪪</span><span class="grow"><b>學號、姓名、選課狀態</b><span class="hint" style="display:block">${S.info.member.s?'目前：'+MB_LABEL[S.info.member.s]:'還沒填寫'}</span></span><span aria-hidden="true">›</span></button>`:'';
+const memberEntry=()=>S.info.member?entry({icon:'🪪',tone:'me',title:'學號、姓名、選課狀態',hint:S.info.member.s?'目前：'+MB_LABEL[S.info.member.s]:'還沒填寫',due:!S.info.member.s,attrs:'id="memberOpen"'}):'';
 function memberReady(){const b=$('memberOpen');if(b)b.addEventListener('click',memberForm);}
 
 async function memberForm(){
@@ -100,18 +105,23 @@ function mbMailCode(close,email){
     e.preventDefault();const code=$('mbCode').value.replace(/\D/g,'');
     if(code.length!==6)return mbErr('請輸入六個數字。','mbCode');
     busy(e.currentTarget.querySelector('[type=submit]'),async()=>{
-      try{await api('mailConfirm',{code});close();toast('都設定好了');if(S.tab==='me')render();}
+      try{await api('mailConfirm',{code});close();toast('都設定好了');if(S.tab==='me'&&typeof mailLoad==='function')mailLoad();}
       catch(error){mbErr(error.message,'mbCode');}
     });
   });
 }
 
 // ---------- the teacher ----------
-const memberTeacherEntry=()=>S.info.member?'<h2>👥 成員確認</h2><div id="memberBox"></div>':'';
+const memberTeacherEntry=()=>S.info.member?fold({id:'memberFold',icon:'👥',tone:'me',title:'成員確認',hint:'讀取中…',body:'<div id="memberBox"></div>'}):'';
+// The closed line says what is left to settle; reading it wrong would hide work, so a failure says so.
+function memberHint(v){
+  const n=Object.fromEntries(mbGroups(v).map(g=>[g[0],g[3].length])),left=[n.o&&`${n.o} 位沒選上還在群組`,n['']&&`${n['']} 位${v.asking?'還沒回答':'還沒填'}`,n.w&&`${n.w} 位等加簽`].filter(Boolean);
+  foldHint('memberFold',left.join('、')||'都確認好了',!!left.length);homeDue();
+}
 async function memberTeacherLoad(){
   const box=$('memberBox');if(!box)return;skeleton(box,[120]);
   try{const v=await api('members');if($('memberBox')===box){MB.data=v;mbPaint();}}
-  catch(error){if($('memberBox')!==box)return;box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mbAgain" style="margin-top:12px">再試一次</button></div>`;
+  catch(error){if($('memberBox')!==box)return;foldHint('memberFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mbAgain" style="margin-top:12px">再試一次</button></div>`;
     $('mbAgain').addEventListener('click',memberTeacherLoad);}
 }
 // One group per person, in the order the teacher has to act on them.
@@ -130,13 +140,13 @@ function mbRow(p){
 }
 function mbPaint(open=new Set()){
   const box=$('memberBox'),v=MB.data;if(!box||!v)return;box.removeAttribute('aria-busy');
-  const groups=mbGroups(v).filter(g=>g[3].length);
+  const groups=mbGroups(v).filter(g=>g[3].length);memberHint(v);
   box.innerHTML=`<div class="card">
     <p class="hint" style="margin-top:0">${v.asking?`確認中（${dayLabel(v.asking)} 開始）。同學打開課堂頁就會被問有沒有選上。`:'加退選結束後按「開始確認」，同學打開課堂頁就會被問有沒有選上。群組不會收到訊息。'}</p>
     ${groups.map(([id,icon,label,people,hint])=>`<details data-group="${id}" ${open.has(id)?'open':''}><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer"><span aria-hidden="true">${icon}</span><span class="grow">${label}</span><b class="num">${people.length}</b><span aria-hidden="true">›</span></summary>
       ${hint?`<p class="hint">${hint}</p>`:''}<ul class="list" style="margin-bottom:12px">${people.map(mbRow).join('')}</ul></details>`).join('')||'<p>名單上還沒有同學。</p>'}
     ${v.unlisted?`<p class="hint">群組裡另外有 ${v.unlisted} 位不在這份名單，可能是還沒說過話的人，或上一屆的同學。LINE 不會告訴機器人他們是誰。</p>`:''}
-    <div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-mb="copy">複製公告文字</button><button type="button" class="btn${v.asking?'':' primary'}" data-mb="ask">${v.asking?'結束確認':'開始確認'}</button></div>
+    <div class="rowline" style="margin:12px 0 8px"><button type="button" class="btn" data-mb="copy">複製公告文字</button><button type="button" class="btn${v.asking?'':' primary'}" data-mb="ask">${v.asking?'結束確認':'開始確認'}</button></div>
     <p class="hint">沒選上和已退群的人，不會再列入作業未交、提醒、抽籤和點名。之前的紀錄都還在。</p></div>`;
   const opened=()=>new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.group));
   box.onclick=e=>{

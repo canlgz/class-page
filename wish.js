@@ -11,29 +11,26 @@ const wishUnseen=()=>!asTeacher()&&!wishDeveloping()?Math.max(0,Number(S.info.wi
 const wishDot=()=>wishUnseen()?'<span class="wish-dot" role="img" aria-label="有新願望"></span>':'';
 function wishNotice(){
   const box=$('wishNotice'),n=wishUnseen();box.hidden=!n||W.dismissed||S.tab==='wish';
-  box.innerHTML=box.hidden?'':`<button type="button" class="wish-notice-open" data-wish-enter>🌳 許願樹有 ${n>9?'9+':n} 個新願望，去看看同學許了什麼 ›</button><button type="button" class="wish-notice-close" data-wish-dismiss aria-label="先收起新願望提醒">×</button>`;
+  box.innerHTML=box.hidden?'':`<button type="button" class="wish-notice-open" data-wish-enter>🌳 許願樹有 ${n>9?'9+':n} 個新願望，去看看 ›</button><button type="button" class="wish-notice-close" data-wish-dismiss aria-label="先收起新願望提醒">×</button>`;
 }
 function wishMarkSeen(){
   if(asTeacher())return;
   try{localStorage.setItem(wishSeenKey(),String(Date.now()));}catch(error){}
   S.info.wish.unseen=0;wishNotice();tabs();
 }
-async function wishRefreshInfo(){
-  const info=S.info,preview=S.preview;
-  try{const next=await api('init');if(S.info!==info||S.preview!==preview)return;S.info.wish=next.wish;wishNotice();tabs();if(S.tab==='me')render();}
-  catch(error){} // The preview remains usable if this optional reminder refresh fails.
-}
 function wishEntry(teacher=false){
   // A backend from before the wish tree sends no info.wish: no entry, rather than a button that fails.
   if(!S.info.wish)return '';
   const n=S.info.wish,dev=wishDeveloping();
-  return `<button type="button" class="card wish-entry" data-wish-enter ${dev?'disabled aria-disabled="true" aria-label="許願樹開發中"':`aria-label="開啟許願樹${wishUnseen()?'，有新願望':''}"`}><span class="wish-entry-icon" aria-hidden="true">🌳</span>${wishDot()}<span class="grow"><strong>許願樹</strong>${dev?' <span class="tag wish-dev-tag">開發中</span>':''}<span class="hint">${dev?'還在準備中，敬請期待':teacher?(n.open?`有 ${n.open} 個願望還沒回應`:'聽聽同學對這堂課的期待'):'把對這堂課的期待掛上樹，和同學一起許願'}</span></span><span aria-hidden="true">›</span></button>`;
+  return entry({icon:'🌳',tone:'wish',title:'許願樹',tag:dev?'<span class="tag wish-dev-tag">開發中</span>':'',dot:wishDot(),due:teacher&&!dev&&!!n.open,
+    hint:dev?'還在準備中，敬請期待':teacher?(n.open?`有 ${n.open} 個願望還沒回應`:'聽聽同學對這堂課的期待'):wishUnseen()?`有 ${wishUnseen()>9?'9+':wishUnseen()} 個新願望`:'說說你對這堂課的期待',
+    attrs:'data-wish-enter '+(dev?'disabled aria-disabled="true"':'')});
 }
 VIEW.wish=async function(){
   const mine=++seq;
   if(wishDeveloping()){
     wishCloseDialog();W.state=null;main.removeAttribute('aria-busy');
-    main.innerHTML=`<section class="card wish-dev" aria-labelledby="wishDevTitle"><div class="wish-entry-icon" aria-hidden="true">🌱</div><h2 id="wishDevTitle">許願樹開發中</h2><p>老師還在準備這個功能，開放後就能來許願囉！</p>${wishBack()}</section>`;
+    main.innerHTML=`<section class="card wish-dev" aria-labelledby="wishDevTitle"><div class="wish-apple" aria-hidden="true">🌱</div><h2 id="wishDevTitle">許願樹開發中</h2><p>老師還在準備這個功能，開放後就能來許願囉！</p>${wishBack()}</section>`;
     return;
   }
   skeleton(main,[64,360]);

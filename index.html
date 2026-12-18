@@ -11,19 +11,20 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=86ff213512">
+<link rel="stylesheet" href="app.css?v=4997f76900">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
 <div class="demo" id="demo" role="note" hidden>示範模式・假資料，不會真的傳送任何訊息</div>
 <div class="demo" id="preview" role="note" hidden>以學生身分預覽中：老師功能已關閉，資料是你自己的。學生看不到這個畫面。<button type="button" class="linkbtn" id="unpreview">回到老師畫面</button></div>
 <header class="top"><h1><span id="course">課堂頁面</span><small id="who"></small></h1></header>
-<section class="break-notice" id="breakNotice" hidden></section>
-<section class="todos" id="termWelcome" aria-labelledby="termWelcomeTitle" hidden></section>
-<section class="todos" id="memberNotice" aria-labelledby="memberNoticeTitle" hidden></section>
-<section class="todos" id="todos" aria-labelledby="todosTitle" hidden></section>
-<section class="todos" id="hwTodos" aria-labelledby="hwTodosTitle" hidden></section>
-<div class="wish-notice" id="wishNotice" role="status" hidden></div>
+<div class="stack" id="stack">
+<section class="break-notice notice" id="breakNotice" hidden></section>
+<section class="notice" id="termWelcome" aria-labelledby="termWelcomeTitle" hidden></section>
+<section class="notice" id="memberNotice" aria-labelledby="memberNoticeTitle" hidden></section>
+<section class="notice todos" id="todos" aria-labelledby="todosTitle" hidden></section>
+<div class="wish-notice notice" id="wishNotice" role="status" hidden></div>
+</div>
 <main id="main" tabindex="-1"></main>
 <nav class="tabs" id="tabs" aria-label="主要分頁" hidden></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -31,6 +32,7 @@
 
 <script>
 const P={
+  chev:'<path d="M6 9l6 6 6-6"/>',
   list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -344,14 +346,33 @@ async function demoApi(action,b={}){
   return {total:f.length,items,next:start+items.length<f.length?start+items.length:null};
 }
 // While the teacher previews the student view, the server applies the student rules too.
+// An answer (or a failure) for a class the person has left since goes nowhere: it would rename or
+// repaint the class now on screen.
+let classTurn=0;
 const api=(action,body={})=>{
   if(['init','wishTree'].includes(action)&&typeof wishSeen==='function')body={wishSeen:wishSeen(),...body};
-  return (DEMO?demoApi:realApi)(action,S.preview?{...body,asStudent:true}:body);
+  const turn=classTurn,here=pass=>value=>turn===classTurn?pass(value):new Promise(()=>{});
+  return Promise.resolve((DEMO?demoApi:realApi)(action,S.preview?{...body,asStudent:true}:body))
+    .then(here(value=>value),here(error=>{throw error;}));
 };
 
 // ---------- state ----------
-const initialState=()=>({preview:false,tab:'log',q:'',day:'',summaryTab:'talk',kind:'all',fileKind:'upload',person:null,select:false,picked:new Map(),range:'this',from:'',to:'',info:null,courses:null});
+const initialState=()=>({preview:false,tab:'log',q:'',day:'',summaryTab:'talk',kind:'all',fileKind:'upload',person:null,select:false,picked:new Map(),range:'this',from:'',to:'',info:null,courses:null,
+  // `todoOpen`: null until the person opens or closes 下次要做的事; `setOpen`: the groups open in 設定;
+  // `at`: where a link asked to land inside a tab (?at=nick, ?at=lucky, ?tab=poke).
+  todoOpen:null,first:'',setOpen:new Set(['class']),at:'',summaryView:'',summaryData:null,meet:'',meetEdit:false,schedule:null});
 const S=initialState();
+// Nothing of the class left behind may stay: filters, picked messages, summaries, the meeting link, a seat
+// map being drawn, the roll call, the wish tree. Requests still under way are dropped by api().
+function leaveClass(){
+  classTurn++;seq++;clearTimeout(deb);
+  for(const key of Object.keys(S))delete S[key];
+  Object.assign(S,initialState());
+  if(typeof rollLeave==='function'){rollLeave();Object.assign(R,{state:null,flip:false,edit:null,tool:'1',spinning:false,hist:null,session:null});}
+  if(typeof W==='object')Object.assign(W,{state:null,pending:false,view:'tree',unanswered:false,dialog:null,dismissed:false,visit:null});
+  if(typeof H==='object')Object.assign(H,{list:null,open:''});
+  if(typeof MB==='object')Object.assign(MB,{data:null,saving:false});
+}
 // Five tabs at most: the teacher finds files through 歷程's 檔案與圖片 filter.
 const TABS={student:[['log','歷程','list'],['sum','摘要','chart'],['files','檔案','folder'],['roll','點名','pin'],['me','我的','user']],
             teacher:[['home','總覽','chart'],['log','歷程','list'],['roll','點名','pin'],['hand','繳交','check2'],['set','設定','gear']]};
@@ -378,11 +399,37 @@ function header(){$('course').textContent=S.info.course;document.title=S.info.co
 // Each goes away by itself once the class it is due by ends.
 const todoDay=d=>{const t=new Date(d+'T00:00:00Z');return `${t.getUTCMonth()+1}/${t.getUTCDate()}（${'日一二三四五六'[t.getUTCDay()]}）`;};
 const todoDue=t=>/^\d+\/\d+$/.test(t.label)?todoDay(t.day):`${t.label}・${todoDay(t.day)}`;
-function todos(){paintBreakNotice();if(typeof hwNotice==='function')hwNotice();const box=$('todos'),list=S.info.todos||[];box.hidden=!list.length;
-  box.innerHTML=list.length?`<h2 id="todosTitle">📌 下次要做的事</h2><ul>${list.map(t=>`<li><span>${esc(t.text)}</span><span class="due">${esc(todoDue(t))}</span></li>`).join('')}</ul>`:'';}
+// A student's own homework still to hand in (hand.js) is in the same list; what is past its time goes last.
+function todoItems(){
+  const hw=!asTeacher()&&S.tab!=='hand'&&S.info.member?.need!=='out'&&S.info.hw?.todo||[];
+  const at=h=>`${h.due.day} ${h.due.time}`;
+  return [...(S.info.todos||[]).map(t=>({text:t.text,due:todoDue(t),sort:t.day})),
+    ...hw.map(h=>({text:h.title,hand:true,due:h.over?'已截止，可補交':`${hwDue(h)} 截止`,sort:(h.over?'9':'')+at(h)}))]
+    .sort((x,y)=>x.sort<y.sort?-1:x.sort>y.sort?1:0);
+}
+// Open on the first screen after a plain visit, one line everywhere else, so a tab starts near the top.
+function todos(){
+  paintBreakNotice();
+  const box=$('todos'),list=todoItems();box.hidden=!list.length;if(box.hidden){box.innerHTML='';return;}
+  const open=S.todoOpen??(S.first!==''&&S.tab===S.first),next=list[0];
+  box.innerHTML=`<button type="button" class="todo-head" id="todosTitle" aria-expanded="${open}" aria-controls="todoList"><span class="grow"><b>📌 下次要做的事${list.length>1?`・${list.length} 件`:''}</b>${
+    open?'':`<span class="todo-next">${next.hand?'📤 ':''}${esc(next.text)}</span>`}</span>${open?'':`<span class="due num">${esc(next.due)}</span>`}${ic('chev','i chev')}</button>
+    <ul id="todoList" ${open?'':'hidden'}>${list.map(t=>`<li>${t.hand?`<button type="button" class="linkbtn" data-hand>📤 ${esc(t.text)}</button>`:`<span>${esc(t.text)}</span>`}<span class="due num">${esc(t.due)}</span></li>`).join('')}</ul>`;
+}
+$('todos').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if('hand' in b.dataset)return hwEnter();
+  S.todoOpen=b.getAttribute('aria-expanded')!=='true';todos();$('todosTitle').focus();
+});
 function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'||S.tab==='news'?(asTeacher()?'home':'me'):S.tab==='hand'&&!asTeacher()?'me':S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
 function skeleton(target=main,heights=[56,56,56,56]){target.setAttribute('aria-busy','true');target.innerHTML='<p class="sr">載入中</p>'+heights.map(h=>`<div class="sk" style="height:${h}px;margin-bottom:12px"></div>`).join('');}
 const chip=(group,value,label,cur)=>`<button type="button" class="chip" data-${group}="${value}" aria-pressed="${cur===value}">${label}</button>`;
+// A way into a sub-screen: an icon on its own colour, a name and one line of state. `due`: it waits for someone.
+const entry=({icon,tone,title,tag='',hint='',attrs='',dot='',due=false})=>`<button type="button" class="entry${due?' is-due':''}" data-tone="${tone}" ${attrs}><span class="entry-icon" aria-hidden="true">${icon}</span>${dot}<span class="entry-text"><span><strong>${title}</strong>${tag&&' '+tag}</span><span class="hint">${hint}</span></span></button>`;
+// A part that stays closed until asked for, with its present value on the closed line.
+const fold=({id,icon,tone='',title,hint='',body,open=false})=>`<details class="fold" id="${id}" ${open?'open':''}><summary data-tone="${tone}"><span class="entry-icon" aria-hidden="true">${icon}</span><span class="entry-text"><b>${title}</b><span class="hint" id="${id}Hint">${hint}</span></span>${ic('chev','i chev')}</summary><div class="fold-body">${body}</div></details>`;
+const foldHint=(id,text,due=false)=>{const el=$(id+'Hint');if(!el)return;el.textContent=text;el.closest?.('details')?.classList.toggle('is-due',due);};
+const subhead=(back,title)=>`<div class="subhead">${back}<h2>${title}</h2></div>`;
 const empty=(text,action='')=>`<div class="empty">${ic('inbox')}<div>${text}</div>${action}</div>`;
 // A refusal the person cannot fix by retrying gets no retry button.
 function problem(error,retry){
@@ -403,10 +450,12 @@ function note(n){
 }
 const notes=m=>m.notes&&m.notes.length?`<div class="notes"><span class="note-tag">AI 補充</span><ul>${m.notes.map(note).join('')}</ul></div>`:'';
 function row(m){
-  const body=m.upload?`<div class="filebox">${ic(m.type)}<span>${esc(m.text)}</span></div>`:`<div class="text">${linkify(m.text)}</div>${notes(m)}`;
+  // The whole file line fetches the file; while picking messages to broadcast it must not.
+  const body=!m.upload?`<div class="text">${linkify(m.text)}</div>${notes(m)}`
+    :S.select?`<div class="filebox">${ic(m.type)}<span>${esc(m.text)}</span></div>`
+    :`<button type="button" class="filebox" data-get="${m.row}" data-name="${esc(m.text)}" aria-label="取回 ${esc(m.text)}">${ic(m.type)}<span>${esc(m.text)}</span><span class="get" aria-hidden="true">${ic('down')}取回</span></button>`;
   const box=S.select?`<input class="check" type="checkbox" data-pick="${m.row}" data-label="${esc(m.who+'：'+m.text)}" ${S.picked.has(m.row)?'checked':''} aria-label="選取 ${esc(m.who)} ${m.time} 的訊息">`:'';
-  return `<li>${box}<div class="grow"><div class="meta"><b>${esc(m.who||'（未設定暱稱）')}</b><span class="num">${m.time}</span>${m.mine?'<span>我</span>':''}${m.starT?'<span class="tpick">老師推薦</span>':''}</div>${body}</div>
-    ${S.select?'':m.upload?`<div class="acts"><button type="button" class="btn" data-get="${m.row}" data-name="${esc(m.text)}">${ic('down')}取回</button>${star(m)}</div>`:star(m)}</li>`;
+  return `<li>${box}<div class="grow"><div class="log-head"><div class="meta"><b>${esc(m.who||'（未設定暱稱）')}</b><span class="num">${m.time}</span>${m.mine?'<span>我</span>':''}${m.starT?'<span class="tpick">老師推薦</span>':''}</div>${S.select?'':star(m)}</div>${body}</div></li>`;
 }
 // 🌟 推薦: a button on others' messages (pressed once), a count on one's own.
 function star(m){
@@ -420,12 +469,19 @@ function grouped(items,lastDay){
   return out+(out?'</ul>':'');
 }
 const more=data=>data.next===null?'':`<button type="button" class="btn block" style="margin-top:16px" data-more="${data.next}">載入更早的紀錄</button>`;
-async function fillList(box,params,emptyText){
+// `limit`: only the first few, with a button for the rest (我的). The rest is already here: no second request.
+async function fillList(box,params,emptyText,limit=0){
   const mine=++seq;skeleton(box);
   try{
     const data=await api('log',params);if(mine!==seq)return;
     box.removeAttribute('aria-busy');
-    box.innerHTML=`<p class="hint" aria-live="polite">共 ${data.total} 則</p>`+(data.items.length?grouped(data.items):empty(emptyText))+more(data);
+    const paint=all=>{
+      const short=!all&&limit&&data.total>limit;
+      box.innerHTML=`<p class="hint" aria-live="polite">共 ${data.total} 則</p>`+(data.items.length?grouped(short?data.items.slice(0,limit):data.items):empty(emptyText))+
+        (short?`<button type="button" class="btn block" style="margin-top:12px" id="listAll">看全部 ${data.total} 則</button>`:more(data));
+      if(short)$('listAll').addEventListener('click',()=>{paint(true);box.setAttribute('tabindex','-1');box.focus({preventScroll:true});});
+    };
+    paint(false);
     box.dataset.params=JSON.stringify(params);box.dataset.lastDay=data.items.length?data.items.at(-1).day:'';
   }catch(error){if(mine!==seq)return;box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
 }
@@ -438,8 +494,7 @@ function actionbar(){
 }
 
 // ---------- screens ----------
-const nickForm=()=>`<h2>我的暱稱</h2>
-      <form class="card" id="nickForm" novalidate>
+const nickForm=()=>`<form class="card" id="nickForm" novalidate>
         <label class="f" for="nick" style="margin-top:0">在這堂課顯示的名字</label>
         <input class="t" id="nick" value="${esc(S.info.nickname)}" maxlength="20" autocomplete="nickname" aria-describedby="nickHelp">
         <p class="hint" id="nickHelp">${asTeacher()?'學生在歷程裡看到的就是這個名字。':'建議用本名或學號加姓名，老師才認得出你。'}你在這堂課之前的紀錄也會一起改成新名字。</p>
@@ -550,27 +605,33 @@ function meetCard(){
   // The skipped weeks are already in the notice above every tab: only the next class here.
   const session=breakSession(S.schedule),editing=S.meetEdit||!S.meet,next=session&&(session.skipped.length||breakNotice(S.schedule))?breakNextLine(session):meetSessionLine();
   const createLabel=S.meet?'重新產生會議連結':'產生會議連結';
-  return `<section id="meetCard"><h2>Google Meet</h2>${next?`<p><strong>${esc(next)}</strong>${asTeacher()?'<button type="button" class="linkbtn" data-breakopen>這週不上課或改時間？</button>':''}</p>`:''}<p class="hint">${esc(session?.changed?`這次改時間，平常 ${session.changed.start}–${session.changed.end}`:scheduleLabel(S.schedule))}
-    ${S.schedule?'':'<button type="button" class="linkbtn meet-schedule-link" data-scheduleopen>設定上課時間</button>'}</p>${editing
-    ?`<form class="card" id="meetForm" novalidate>
+  const form=`<form class="card" id="meetForm" novalidate>
         <label class="f" for="meetUrl" style="margin-top:0">Google Meet 會議連結</label>
         <input class="t" id="meetUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(S.meet)}"
           placeholder="https://meet.google.com/abc-defg-hij" aria-describedby="meetHelp meetErr">
         <p class="hint" id="meetHelp">${S.schedule?'這門課的連結整學期都能用，改上課時間也不用換；不會出現在行事曆。':scheduleMeetHint+'。'}</p>
         <p class="err" id="meetErr" role="alert" hidden></p>
-        <button class="btn primary block" style="margin-top:12px" type="submit">儲存連結</button>
-        <button type="button" class="btn block" style="margin-top:8px" data-meetnew>${ic('plus')}${createLabel}</button>
+        <div class="rowline" style="margin-top:12px"><button class="btn primary grow" type="submit">儲存連結</button>
+          <button type="button" class="btn grow" data-meetnew>${ic('plus')}${createLabel}</button></div>
         ${S.meet?`<div class="rowline" style="margin-top:8px"><button type="button" class="btn grow" data-meetcancel>取消</button>
           <button type="button" class="btn" data-meetremove style="color:var(--danger)">移除連結</button></div>`:''}
-      </form>`
-    :`<div class="card"><div class="f" style="margin-top:0">Google Meet 會議連結</div>
-        <p class="num" style="margin:4px 0 12px;word-break:break-all">${esc(S.meet)}</p>
-        <button type="button" class="btn primary block" data-meetshare>在群組打 //線上</button>
-        <div class="rowline" style="margin-top:8px"><button type="button" class="btn grow" data-meetnew>${ic('plus')}${createLabel}</button>
-          <button type="button" class="btn grow" data-meetedit>${ic('edit')}貼上別的</button></div>
-        <p class="hint">在群組打 //線上，就會貼出會議卡片。</p></div>`}</section>`;
+      </form>`;
+  const saved=`<p class="num" style="margin:0 0 12px;word-break:break-all">${esc(S.meet)}</p>
+        <div class="rowline"><button type="button" class="btn grow" data-meetnew>${ic('plus')}${createLabel}</button>
+          <button type="button" class="btn grow" data-meetedit>${ic('edit')}貼上別的</button></div>`;
+  return `<section id="meetCard"><h2>下一堂課</h2><div class="card next-class">
+    ${next?`<p class="big">${esc(next)}</p>`:''}
+    <p class="${S.schedule?'hint':'big'}">${esc(session?.changed?`這次改時間，平常 ${session.changed.start}–${session.changed.end}`:scheduleLabel(S.schedule))}</p>
+    ${S.schedule?'':'<p class="hint">設定後，這裡會顯示下一次上課，會議連結也會自動建立。</p>'}
+    <div class="rowline" style="margin-top:12px">${S.schedule?'':'<button type="button" class="btn primary grow" data-scheduleopen>設定上課時間</button>'}
+      <button type="button" class="btn${S.schedule?' primary':''} grow" data-goto="roll">${ic('pin')}點名</button>
+      ${S.meet?'<button type="button" class="btn grow" data-meetshare>在群組打 //線上</button>':''}</div>
+    ${S.meet?'<p class="hint">在群組打 //線上，就會貼出會議卡片。</p>':''}
+    ${next&&asTeacher()?'<button type="button" class="linkbtn" style="padding-left:0;min-height:44px" data-breakopen>這週不上課或改時間？</button>':''}</div>
+    <details class="fold" id="meetFold" style="margin-top:8px" ${S.meetEdit?'open':''}><summary data-tone="hand"><span class="entry-icon" aria-hidden="true">🎥</span><span class="entry-text"><b>Google Meet</b><span class="hint">${S.meet?'連結已經存好':'還沒有會議連結'}</span></span>${ic('chev','i chev')}</summary>
+      <div class="fold-body">${editing?form:saved}</div></details></section>`;
 }
-function meetRepaint(){const el=$('meetCard');if(el)el.outerHTML=meetCard();}
+function meetRepaint(){const el=$('meetCard'),open=$('meetFold')?.open;if(!el)return;el.outerHTML=meetCard();if(open&&$('meetFold'))$('meetFold').open=true;}
 // A new Meet from the teacher's Gmail (meet-helper/). Replacing a saved link asks first.
 async function meetCreate(btn){
   const go=async()=>{try{const r=await api('meetCreate');S.meet=r.meet;S.meetEdit=false;meetRepaint();toast('已產生會議連結');return true;}
@@ -914,8 +975,22 @@ function summaryDetail(w){
     ${summaryRefreshButton(w,false)?`<div class="summary-actions">${summaryRefreshButton(w,false)}</div>`:''}</section>`;
 }
 
+// What waits for the teacher on 總覽, counted from the rows that are known to wait. A part that could not be
+// read says so on its own row; the count never claims that nothing is left.
+function homeDue(){
+  const rows=$('homeRows'),out=$('homeDue');if(!rows?.querySelectorAll||!out)return;
+  const n=[...rows.querySelectorAll('.is-due')].filter(row=>!row.hidden).length;
+  out.textContent=n?`${n} 項等你處理`:'';
+}
+function homeAsk(){
+  const row=$('homeAsk'),w=S.summaryData?.weeks[0],n=w?.summary?.pending?.length||0;if(!row||!asTeacher())return;
+  row.hidden=!n;if(!n)return homeDue();
+  row.dataset.summaryView=w.monday;row.querySelector('.hint').textContent=`這週有 ${n} 則，去看是哪些`;homeDue();
+}
 function summaryHome(){
-  const w=S.summaryData.weeks[0];
+  const w=S.summaryData.weeks[0];if(S.tab==='home')homeAsk();
+  // The group menu's 摘要 lands the teacher on 總覽: show the summary, which is further down.
+  if(S.toSum){S.toSum=false;setTimeout(()=>$('weeklySummary')?.scrollIntoView?.({block:'start'}),0);}
   $('weeklySummary').innerHTML=w?summaryCard(w):`<section class="card summary-card"><h2>本週至今</h2>
     ${!S.summaryData.configured&&asTeacher()?`<p class="hint">${SUMMARY_SETUP}</p>`:''}
     <p class="hint">這堂課尚未開始，還沒有可查看的週次。</p></section>`;
@@ -997,7 +1072,7 @@ const VIEW={
       <div class="chips">${chip('kind','all','全部',S.kind)}${chip('kind','text','文字',S.kind)}${chip('kind','upload','檔案與圖片',S.kind)}
         ${S.day?`<button type="button" class="chip" data-unday aria-pressed="true">只看 ${esc(S.day.slice(5).replace('-','/'))}${ic('x')}<span class="sr">取消只看這一天</span></button>`:''}
         ${S.person?`<button type="button" class="chip" data-unperson aria-pressed="true">${esc(S.person.name)}${ic('x')}<span class="sr">取消只看此人</span></button>`:''}
-        ${t?`<button type="button" class="chip" data-select aria-pressed="${S.select}">${S.select?'取消選取':'選取訊息廣播'}</button>`:''}</div><div id="list"></div>`;
+        ${t?`<button type="button" class="chip" data-select aria-pressed="${S.select}">${S.select?'取消選取':'選取廣播'}</button>`:''}</div><div id="list"></div>`;
     fillList($('list'),logParams(),S.q||S.kind!=='all'||S.person||S.day?LOG_EMPTY:'這堂課還沒有紀錄。');actionbar();
   },
   files(){
@@ -1011,25 +1086,37 @@ const VIEW={
     const mine=++seq;main.innerHTML='<div id="weeklySummary"></div><p class="hint">摘要由 AI 依群組對話整理，老師更新後這裡就會看到新的內容。</p>';
     loadSummary(mine);
   },
+  // What one can do first, then today's goal and the numbers, then one's own data (closed, with its present
+  // value), and the messages last: they load late and grow, and nothing is below them to be pushed down.
   me(){
-    main.innerHTML=`${typeof newsEntry==='function'?newsEntry():''}${typeof hwEntry==='function'?hwEntry():''}${typeof wishEntry==='function'?wishEntry():''}<h2>我在這堂課的紀錄</h2><div id="luckyMine"></div><div id="stats"></div><div id="list" style="margin-top:16px"></div>
-      ${typeof memberEntry==='function'?memberEntry():''}
-      ${nickForm()}
-      ${typeof mailEntry==='function'?mailEntry():''}
-      <h2>戳戳老師</h2>
-      <form class="card" id="pokeForm" novalidate>
-        <label class="f" for="poke" style="margin-top:0">私下傳給老師的訊息</label>
-        <textarea class="t" id="poke" maxlength="300" aria-describedby="pokeHelp"></textarea>
-        <p class="hint" id="pokeHelp">只有老師看得到，不會出現在群組裡。</p>
-        <p class="err" id="pokeErr" role="alert" hidden></p>
-        <button class="btn primary block" style="margin-top:12px" type="submit">${ic('send')}送出</button>
-      </form>
-      <div id="pokeMine"></div>`;
+    main.innerHTML=`<div class="entries">${typeof hwEntry==='function'?hwEntry():''}${typeof newsEntry==='function'?newsEntry():''}${typeof wishEntry==='function'?wishEntry():''}${
+        entry({icon:'🤫',tone:'poke',title:'戳戳老師',hint:'私下說，只有老師看得到',attrs:'id="pokeOpen" aria-expanded="false" aria-controls="pokeBox"'})}</div>
+      <section id="pokeBox" hidden style="margin-top:8px">
+        <form class="card" id="pokeForm" novalidate>
+          <label class="f" for="poke" style="margin-top:0">私下傳給老師的訊息</label>
+          <textarea class="t" id="poke" maxlength="300" aria-describedby="pokeHelp"></textarea>
+          <p class="hint" id="pokeHelp">只有老師看得到，不會出現在群組裡。</p>
+          <p class="err" id="pokeErr" role="alert" hidden></p>
+          <button class="btn primary block" style="margin-top:12px" type="submit">${ic('send')}送出</button>
+        </form>
+        <div id="pokeMine"></div></section>
+      <div id="luckyMine" style="margin-top:16px"></div>
+      <h2>我的紀錄</h2><div id="stats"></div>
+      <h2>我的資料</h2><div class="rows">${typeof memberEntry==='function'?memberEntry():''}${
+        fold({id:'nickFold',icon:'🙋',tone:'ask',title:'我的暱稱',hint:esc(S.info.nickname||'還沒設定'),body:nickForm(),open:S.at==='nick'})}${
+        typeof mailEntry==='function'?mailEntry():''}</div>
+      <h2>我的發言</h2><div id="list"></div>`;
+    const at=S.at;S.at='';
+    $('pokeOpen').addEventListener('click',()=>pokeShow($('pokeBox').hidden));
+    if(at==='poke')pokeShow(true);
+    if(at==='nick')$('nick').focus({preventScroll:true});
+    const land={nick:'nick',poke:'poke',lucky:'luckyMine'}[at];
+    const show=()=>{const box=land&&S.tab==='me'&&$(land);if(box&&(at==='lucky'||document.activeElement===box))(box.closest('form')||box).scrollIntoView({block:'center'});};
+    show();
     pokeMine();if(typeof memberReady==='function')memberReady();
-    // The records above load later and push the poke box down; arriving from 私下戳戳老師 (the poke
-    // box still focused), bring it back into view once they are in.
-    Promise.allSettled([typeof mailLoad==='function'?mailLoad():null,luckyMine(),stats(),fillList($('list'),{mine:true},'你在這堂課還沒有被備份到的訊息。在群組傳一則訊息後再回來看看。')])
-      .then(()=>{const box=$('poke');if(S.tab==='me'&&box&&document.activeElement===box)box.closest('form').scrollIntoView({block:'center'});});
+    // The parts above load later and push the asked one down: bring it back into view once they are in.
+    Promise.allSettled([typeof mailLoad==='function'?mailLoad():null,luckyMine(),stats()]).then(show);
+    fillList($('list'),{mine:true},'你在這堂課還沒有被備份到的訊息。在群組傳一則訊息後再回來看看。',3);
   },
   async home(){
     if(S.summaryView){summaryScreen();return;}
@@ -1038,22 +1125,29 @@ const VIEW={
       const o=await api('overview');if(mine!==seq)return;main.removeAttribute('aria-busy');
       const max=Math.max(1,...o.week.map(w=>w.count));S.meet=o.meet||'';S.schedule=o.schedule;
       S.semesterWeeks=o.semesterWeeks??DEFAULT_SEMESTER_WEEKS;S.meetEdit=false;
-      main.innerHTML=`${typeof newsEntry==='function'?newsEntry():''}${typeof wishEntry==='function'?wishEntry(true):''}${meetCard()}<div id="weeklySummary"></div><h2>今天</h2><div class="tiles">
+      main.innerHTML=`${meetCard()}
+        <h2>同學互動<span class="count" id="homeDue" role="status"></span></h2>
+        <div class="rows" id="homeRows">${entry({icon:'💬',tone:'ask',title:'還沒有人回應的提問',due:true,attrs:'id="homeAsk" hidden'})}${typeof hwTeacherEntry==='function'?hwTeacherEntry():''}${
+          typeof wishEntry==='function'?wishEntry(true):''}${typeof newsEntry==='function'?newsEntry():''}${
+          typeof memberTeacherEntry==='function'?memberTeacherEntry():''}${typeof mailTeacherEntry==='function'?mailTeacherEntry():''}</div>
+        <h2>今天</h2><div class="tiles four">
           <div class="tile"><div class="k">訊息</div><div class="v">${o.today.messages} <small>則</small></div></div>
-          <div class="tile"><div class="k">發言人數</div><div class="v">${o.today.people} <small>人</small></div></div>
-          <div class="tile"><div class="k">上傳檔案</div><div class="v">${o.today.uploads} <small>個</small></div></div>
+          <div class="tile"><div class="k">發言</div><div class="v">${o.today.people} <small>人</small></div></div>
+          <div class="tile"><div class="k">檔案</div><div class="v">${o.today.uploads} <small>個</small></div></div>
           <div class="tile"><div class="k">最後活動</div><div class="v">${o.today.last||'—'}</div></div></div>
-        <h2>近七天的紀錄數</h2>
-        <div class="card"><div class="bars" role="img" aria-label="近七天紀錄數：${o.week.map(w=>w.day.slice(5)+' '+w.count+' 則').join('，')}">
-          ${o.week.map(w=>`<div class="${w.day===today?'today':''}"><span class="num">${w.count}</span><i style="height:${Math.round(w.count/max*80)}%"></i><span class="num">${+w.day.slice(8)}日</span></div>`).join('')}</div>
-          <p class="hint">綠色是今天。包含訊息與上傳。</p></div>
-        ${typeof mailTeacherEntry==='function'?mailTeacherEntry():''}
-        ${typeof memberTeacherEntry==='function'?memberTeacherEntry():''}
-        <h2>參與名單</h2>
-        ${o.roster.length?`<ul class="list">${o.roster.map(s=>`<li><button type="button" class="rowbtn" data-person="${s.person}" data-name="${esc(s.who)}">
+        <div id="weeklySummary"></div>
+        <h2>名單與統計</h2><div class="rows">${
+          fold({id:'rosterFold',icon:'🧑‍🎓',tone:'me',title:'參與名單',hint:o.roster.length?`${o.roster.length} 人，點名字看他的紀錄`:'還沒有學生發言',
+            body:o.roster.length?`<ul class="list">${o.roster.map(s=>`<li><button type="button" class="rowbtn" data-person="${s.person}" data-name="${esc(s.who)}">
           <div class="grow"><div><b>${esc(s.who)}</b></div><div class="meta"><span class="num">訊息 ${s.messages}</span><span class="num">檔案 ${s.files}</span><span class="num">最後 ${when(s.last)}</span></div></div>
           <span style="color:var(--ink-2);font-size:13px">看紀錄 ›</span></button></li>`).join('')}</ul>
-          <p class="hint">只列出這學期（W1 之後）在群組發言過的人。</p>`:empty('還沒有學生在這個群組發言。')}`;
+          <p class="hint">只列出這學期（W1 之後）在群組發言過的人。</p>`:empty('還沒有學生在這個群組發言。')})}${
+          fold({id:'weekFold',icon:'📊',tone:'hand',title:'近七天的紀錄數',hint:`共 ${o.week.reduce((n,w)=>n+w.count,0)} 則，包含訊息與上傳`,
+            body:`<div class="bars" role="img" aria-label="近七天紀錄數：${o.week.map(w=>w.day.slice(5)+' '+w.count+' 則').join('，')}">
+          ${o.week.map(w=>`<div class="${w.day===today?'today':''}"><span class="num">${w.count}</span><i style="height:${Math.round(w.count/max*80)}%"></i><span class="num">${+w.day.slice(8)}日</span></div>`).join('')}</div>
+          <p class="hint">綠色是今天。</p>`})}</div>`;
+      homeDue();
+      if(typeof hwTeacherLoad==='function')hwTeacherLoad();
       if(typeof mailTeacherReady==='function')mailTeacherReady();
       if(typeof memberTeacherLoad==='function')memberTeacherLoad();
       loadSummary(mine);
@@ -1070,16 +1164,37 @@ const VIEW={
       <div id="hand" style="margin-top:16px"></div>`;
     fillHand(from,to);
   },
-  async set(){
-    main.innerHTML=`<h2>切換課程</h2><div id="courses"></div>
-      <h2>上課時間</h2><div id="scheduleSettings"></div><h2>停課／自主探究／改時間</h2><div id="breakSettings"></div>
-      <h2>🍀 幸運號碼</h2><div id="luckySettings"></div>
-      <h2>🌟 推薦</h2><div id="praiseStats"></div>
-      <h2>📎 歷程補充（AI）</h2><div id="notesSettings"></div>
-      <h2>許願樹群組提醒</h2><div id="wishNudgeSettings"></div>
-      <div id="seedSettings"></div>
-      <h2>這堂課的設定</h2>
-      <form class="card" id="setForm" novalidate>
+  set(){
+    const groups=setGroups();
+    main.innerHTML=`${fold({id:'courseFold',icon:'🏫',tone:'me',title:'切換課程',hint:'目前：'+esc(S.info.course),body:'<div id="courses"></div>'})}
+      <h2>這堂課的設定</h2>${groups.map(g=>fold({...g,id:'set-'+g.id,open:S.setOpen.has(g.id)})).join('')}
+      <p class="hint num" style="margin-top:16px">備份機器人 ${esc(S.info.version)}。詳細狀態請在和機器人的私聊點狀態列左側，或輸入 //狀態。</p>`;
+    groups.forEach(g=>{if(S.setOpen.has(g.id))setLoad(g.id);});
+    // An unfinished 開新學期 must be seen without opening its group.
+    if(typeof loadTermStatus==='function')loadTermStatus($('termSettings')).then(v=>{if(v?.pending||v?.setup?.closing)foldHint('set-term','開新學期還沒做完，點開繼續',true);});
+  }
+};
+// 設定 in five groups. A group asks the server for its parts the first time it is opened.
+const SET_LOAD={
+  class:()=>loadSchedule($('scheduleSettings')),
+  play(){loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));},
+  ai(){loadNotes($('notesSettings'));loadOpenAi($('openAiSettings'));}
+};
+function setLoad(id){const box=$('set-'+id);if(!box||box.dataset?.loaded)return;if(box.dataset)box.dataset.loaded='1';return SET_LOAD[id]?.();}
+const setGroups=()=>[
+  {id:'class',icon:'🗓',tone:'hand',title:'上課安排',hint:'上課時間、停課、自主探究、改時間',body:`
+      <section><h3>上課時間</h3><div id="scheduleSettings"></div></section>
+      <section><h3>停課／自主探究／改時間</h3><div id="breakSettings"></div></section>`},
+  {id:'play',icon:'🍀',tone:'news',title:'跟同學互動',hint:'幸運號碼、推薦、許願樹提醒、留給學弟妹',body:`
+      <section><h3>🍀 幸運號碼</h3><div id="luckySettings"></div></section>
+      <section><h3>🌟 推薦</h3><div id="praiseStats"></div></section>
+      <section><h3>🌳 許願樹群組提醒</h3><div id="wishNudgeSettings"></div></section>
+      <section id="seedSettings"></section>`},
+  {id:'ai',icon:'🤖',tone:'me',title:'AI 與花費',hint:'歷程補充、OpenAI 帳單',body:`
+      <section><h3>📎 歷程補充</h3><div id="notesSettings"></div></section>
+      <section><h3>OpenAI 花費</h3><div id="openAiSettings"></div></section>`},
+  {id:'term',icon:'🎓',tone:'wish',title:'課程與學期',hint:'群組名稱、轉訊、第一週、開新學期',body:`
+      <section><form class="card" id="setForm" novalidate>
         <label class="f" for="gname" style="margin-top:0">群組名稱</label>
         <input class="t" id="gname" value="${esc(S.info.course)}" maxlength="60" aria-describedby="gnameHelp">
         <p class="hint" id="gnameHelp">試算表頁籤和雲端資料夾會跟著改名。</p>
@@ -1093,28 +1208,43 @@ const VIEW={
           ?(S.info.week1Start?`自動判斷：這學期第一筆紀錄是 ${S.info.week1Start}（超過四週沒有紀錄就視為新學期）。不對的話選一個日期，會以那一週的星期一為 W1。<br>W1 之前的紀錄和學生不會出現在課堂頁面，但仍保留在試算表裡。`:'這堂課還沒有紀錄。')
           :`你指定的。W1 之前的紀錄和學生不會出現在課堂頁面，但仍保留在試算表裡。<button type="button" class="linkbtn" data-week1auto style="padding-left:0">改回自動判斷</button>`}</p>
         <button class="btn primary block" style="margin-top:16px" type="submit">儲存設定</button>
-      </form>
-      <div id="termSettings" hidden></div>
-      ${nickForm()}
-      <h2>學生看到的畫面</h2>
-      <div class="card"><p class="hint" style="margin-top:0">用學生的權限打開「歷程／檔案／我的」：老師功能會被拒絕，看得到的範圍和學生一樣。只有你的手機會看到，群組裡不會出現任何訊息。<br>注意：在這裡改暱稱，改的是你自己在這堂課的名字（學生在歷程裡會看到）；戳戳會私訊給你自己。</p>
-        <button type="button" class="btn block" style="margin-top:12px" data-preview>預覽學生畫面</button></div>
-      <h2>OpenAI 花費</h2><div id="openAiSettings"></div>
-      <h2>系統</h2><div class="card"><span class="num">備份機器人 ${esc(S.info.version)}</span>
-        <p class="hint">詳細狀態請在和機器人的私聊點狀態列左側，或輸入 //狀態。</p></div>`;
-    const scheduleLoaded=loadSchedule($('scheduleSettings'));loadOpenAi($('openAiSettings'));loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadNotes($('notesSettings'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));
-    if(typeof loadTermStatus==='function')loadTermStatus($('termSettings'));
-    const box=$('courses');skeleton(box,[56,56]);
-    try{
-      const courses=await api('courses');if($('courses')!==box)return;
-      S.courses=courses;box.removeAttribute('aria-busy');
-      box.innerHTML=`<div class="card" role="radiogroup" aria-label="課程">${S.courses.map(c=>`<label class="radio"><input type="radio" name="course" value="${c.code}" ${c.current?'checked':''}>
+      </form></section>
+      <section id="termSettings" hidden></section>`},
+  {id:'mine',icon:'🙋',tone:'ask',title:'我的暱稱與預覽',hint:`我在這堂課叫「${esc(S.info.nickname||'')}」`,body:`
+      <section>${nickForm()}</section>
+      <section><h3>學生看到的畫面</h3><p class="hint" style="margin-top:0">用學生的權限打開課堂頁：老師功能會被拒絕，看得到的範圍和學生一樣。只有你的手機會看到，群組裡不會出現任何訊息。<br>注意：在這裡改暱稱，改的是你自己在這堂課的名字（學生在歷程裡會看到）；戳戳會私訊給你自己。</p>
+        <button type="button" class="btn block" style="margin-top:12px" data-preview>預覽學生畫面</button></section>`}];
+async function loadCourses(){
+  const box=$('courses');if(!box)return;skeleton(box,[56,56]);
+  try{
+    const courses=await api('courses');if($('courses')!==box)return;
+    S.courses=courses;box.removeAttribute('aria-busy');
+    box.innerHTML=`<div class="card" role="radiogroup" aria-label="課程">${S.courses.map(c=>`<label class="radio"><input type="radio" name="course" value="${c.code}" ${c.current?'checked':''}>
         <span class="grow">${esc(c.name)}<span class="meta">最後活動 ${when(c.last)}</span></span></label>`).join('')}</div>`;
-    }catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
-    await scheduleLoaded;
-  }
-};
-function render(){seq++;main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof newsLeave==='function')newsLeave();if(typeof wishNotice==='function')wishNotice();if(typeof hwNotice==='function')hwNotice();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
+  }catch(error){if($('courses')!==box)return;box.removeAttribute('aria-busy');box.innerHTML=problem(error,'courses');}
+}
+// `toggle` does not bubble, so it is caught on the way down.
+main.addEventListener('toggle',e=>{
+  const d=e.target,id=d.id||'';
+  if(id==='courseFold'&&d.open&&!d.dataset.loaded){d.dataset.loaded='1';loadCourses();}
+  if(!id.startsWith('set-'))return;
+  if(d.open){S.setOpen.add(id.slice(4));setLoad(id.slice(4));}else S.setOpen.delete(id.slice(4));
+},true);
+function render(){seq++;clearTimeout(deb);main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof newsLeave==='function')newsLeave();if(typeof wishNotice==='function')wishNotice();todos();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
+
+// Into and out of the student preview: one `init` as that person, then one paint, so nothing typed
+// meanwhile is painted over and the counts (homework, news, wishes) are that person's own.
+async function previewTo(on){
+  const info=S.info,tab=on?'me':'set';
+  S.preview=on;S.tab=tab;S.at='';S.first='';S.summaryView='';S.summaryData=null;document.querySelector('.actionbar')?.remove?.();
+  seq++;header();tabs();skeleton();window.scrollTo(0,0);main.focus({preventScroll:true});
+  try{
+    const next=await api('init');if(S.info!==info||S.preview!==on)return;
+    for(const key of ['news','wish','hw','member'])info[key]=next[key];
+  }catch(error){/* The page still opens with the counts it had. */}
+  if(S.info!==info||S.preview!==on)return;
+  header();if(S.tab===tab)render();else{tabs();if(typeof wishNotice==='function')wishNotice();}
+}
 
 // The quickest way to the goal from here: fewer messages by writing more, or just more messages.
 function luckyNext(v){
@@ -1128,11 +1258,17 @@ function luckyNext(v){
 }
 // 幸運號碼 on 我的: today's goal and progress, only for this student. Nothing when it is off.
 // The viewer's own 戳戳 of this class and the teacher's answers (poke.js); only they see this list.
+function pokeShow(open){
+  const box=$('pokeBox');if(!box)return;box.hidden=!open;$('pokeOpen').setAttribute('aria-expanded',String(open));
+  if(open)$('poke').focus({preventScroll:true});
+}
 async function pokeMine(){
   const box=$('pokeMine');if(!box)return;
   const when=x=>`${Number(x.day.slice(5,7))}/${Number(x.day.slice(8,10))} ${x.time}`;
   try{
     const r=await api('pokeMine');if($('pokeMine')!==box)return;
+    const answer=r.pokes.flatMap(p=>p.replies).sort((a,b)=>(a.day+a.time<b.day+b.time?1:-1))[0],hint=$('pokeOpen')?.querySelector('.hint');
+    if(answer&&hint)hint.textContent=`${Number(answer.day.slice(5,7))}/${Number(answer.day.slice(8,10))} 有回覆`;
     box.innerHTML=r.pokes.length?`<h3 style="margin:16px 0 4px;font-size:15px">我戳過的訊息</h3><p class="hint" style="margin:0 0 8px">老師的回覆會出現在這裡，只有你看得到。</p>`+r.pokes.map(p=>`<div class="card">
       <p class="hint" style="margin-top:0">${esc(when(p))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(p.text)}</p>
       ${p.replies.map(a=>`<div style="margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--brand-soft)"><p class="hint" style="margin-top:0">老師的回覆・${esc(when(a))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(a.text)}</p></div>`).join('')}
@@ -1142,7 +1278,8 @@ async function pokeMine(){
 async function luckyMine(){
   const box=$('luckyMine');if(!box)return;
   try{
-    const v=await api('luckyMine');if(!$('luckyMine')||!v.on)return;
+    const v=await api('luckyMine');if($('luckyMine')!==box)return;
+    if(!v.on){box.innerHTML='';return;}
     let head,line;
     if(!v.today){head='下次上課開始累積';line='上課那天會替你訂一個今日目標。';}
     else if(v.trial&&v.trial.won){head='你在試玩中中過了 🎉';line=`今天是試玩（第 ${v.trial.round} / ${v.trial.max} 輪），後面幾輪讓給其他同學；試玩不算正式紀錄。`;}
@@ -1160,24 +1297,28 @@ async function luckyMine(){
     const pct=v.today?Math.min(100,Math.round(v.done/v.goal*100)):0;
     const live=v.today&&!v.won&&!v.resting&&!(v.trial&&v.trial.won);
     const tiers=v.target?`<div class="luckytiers" aria-label="字數越多，需要的則數越少">${[[2,`達標 ${v.target} 字`],[3,`一半 ${v.half} 字`],[4,'更少']].map(([n,t])=>`<span class="${v.goal===n?'on':''}"><small>${t}</small><b>${n} 則</b></span>`).join('')}</div>`:'';
-    box.innerHTML=`<div class="card luckycard" style="margin-bottom:16px">
+    box.innerHTML=`<div class="card luckycard">
       <div class="rowline"><b>🍀 幸運號碼・${esc(head)}</b></div>
       ${live?`<div class="luckybar"><div style="width:${pct}%"></div></div>
       <div class="meta"><span>今天 ${v.done} / ${v.goal} 則・合計 ${v.chars||0} 字</span><span>全班已累積 ${v.counted} 則</span></div>${tiers}`:''}
-      <p class="hint" style="margin:8px 0 0">${esc(line)}</p></div>`;
-  }catch(error){}
+      <p class="hint" style="margin:8px 0 0">${esc(line)}</p>
+      <details class="more"><summary>怎麼玩${ic('chev','i chev')}</summary><p class="hint">${esc(LUCKY_RULES.slice(LUCKY_RULES.indexOf('\n')+1))}</p></details></div>`;
+  }catch(error){
+    if($('luckyMine')!==box||error.code==='bad_request')return;
+    box.innerHTML='<div class="card"><b>🍀 幸運號碼</b><p class="hint">暫時讀不到你今天的目標。</p><button type="button" class="btn" style="margin-top:12px" data-retry="lucky">再試一次</button></div>';
+  }
 }
 async function stats(){
   const box=$('stats');box.innerHTML='<div class="sk" style="height:76px"></div>';
   try{
     const me=await api('me');if(!$('stats'))return;
     const pr=me.praise||{teacher:0,peers:0,givers:0,left:null};
-    box.innerHTML=`<div class="tiles"><div class="tile"><div class="k">訊息</div><div class="v">${me.messages} <small>則</small></div></div>
-      <div class="tile"><div class="k">上傳檔案</div><div class="v">${me.files} <small>個</small></div></div>
-      <div class="tile"><div class="k">🌟 老師推薦</div><div class="v">${pr.teacher} <small>次</small></div></div>
-      <div class="tile"><div class="k">🌟 同學推薦</div><div class="v">${pr.peers} <small>次${pr.givers?`・${pr.givers} 位同學`:''}</small></div></div></div>
-      <p class="hint">${PRAISE_HOW}${pr.left==null?'':`今天還能推薦 ${pr.left} 則。`}</p>
-      <p class="hint">${me.last?`最後一次被備份：${when(me.last)}。這裡看得到，就代表老師那邊也有紀錄。`:'還沒有紀錄。'}</p>`;
+    box.innerHTML=`<div class="tiles four"><div class="tile"><div class="k">訊息</div><div class="v">${me.messages} <small>則</small></div></div>
+      <div class="tile"><div class="k">檔案</div><div class="v">${me.files} <small>個</small></div></div>
+      <div class="tile"><div class="k">🌟 老師</div><div class="v">${pr.teacher} <small>次</small></div></div>
+      <div class="tile"><div class="k">🌟 同學</div><div class="v">${pr.peers} <small>次</small></div></div></div>
+      <p class="hint">${me.last?`最後一次被備份：${when(me.last)}。這裡看得到，就代表老師那邊也有紀錄。`:'還沒有紀錄。'}</p>
+      <details class="more"><summary>🌟 怎麼推薦別人的發言${pr.left==null?'':`（今天還能推薦 ${pr.left} 則）`}${ic('chev','i chev')}</summary><p class="hint">${PRAISE_HOW}${pr.givers?`\n推薦過你的同學有 ${pr.givers} 位。`:''}</p></details>`;
   }catch(error){box.innerHTML=problem(error,'view');}
 }
 // Monday-to-Sunday weeks, on Taipei days.
@@ -1241,7 +1382,7 @@ async function castDialog(){
 // ---------- events ----------
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;S.summaryView='';S.day='';S.select=false;S.picked.clear();render();main.focus({preventScroll:true});});
 let deb;
-main.addEventListener('input',e=>{if(e.target.id!=='q')return;S.q=e.target.value;clearTimeout(deb);deb=setTimeout(()=>fillList($('list'),logParams(),LOG_EMPTY),500);});
+main.addEventListener('input',e=>{if(e.target.id!=='q')return;S.q=e.target.value;clearTimeout(deb);deb=setTimeout(()=>{if(S.tab==='log')fillList($('list'),logParams(),LOG_EMPTY);},500);});
 main.addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.pick){
@@ -1252,7 +1393,7 @@ main.addEventListener('change',async e=>{
     S.from=$('from').value;S.to=$('to').value;
     if(S.from&&S.to&&S.from<=S.to)fillHand(S.from,S.to);else toast('開始日期要早於或等於結束日期','alert');
   }else if(t.name==='course'){
-    auth.course=t.value;demo.course=t.value;S.courses=null;S.person=null;S.q='';
+    leaveClass();auth.course=t.value;demo.course=t.value;
     if(!DEMO)history.replaceState(null,'','?c='+encodeURIComponent(t.value));
     await boot('set');if(S.info)toast('已切換到「'+S.info.course+'」');
   }
@@ -1288,8 +1429,9 @@ main.addEventListener('click',async e=>{
   }
   if('meetshare' in d){meetShareDialog();return;}
   if('breakWeek' in d){editBreak(d.breakWeek);return;}
-  if('breakopen' in d){if(!asTeacher())return;S.breakScroll=true;$('tabs').querySelector('[data-tab="set"]').click();return;}
-  if('scheduleopen' in d){$('tabs').querySelector('[data-tab="set"]').click();return;}
+  if('breakopen' in d){if(!asTeacher())return;S.breakScroll=true;S.setOpen.add('class');$('tabs').querySelector('[data-tab="set"]').click();return;}
+  if('scheduleopen' in d){S.setOpen.add('class');$('tabs').querySelector('[data-tab="set"]').click();$('scheduleSettings')?.scrollIntoView?.({block:'center'});return;}
+  if('goto' in d){$('tabs').querySelector(`[data-tab="${d.goto}"]`).click();return;}
   if('luckyswitch' in d){
     const on=d.luckyswitch==='on';
     busy(t,async()=>{try{luckyPaint(await api('luckySwitch',{on}));toast(on?'已打開幸運號碼，從下一則留言開始累積':'已關掉幸運號碼，紀錄會保留');}catch(error){toast(error.message,'alert');}});
@@ -1367,8 +1509,8 @@ main.addEventListener('click',async e=>{
   else if('person' in d){S.person={id:+d.person,name:d.name};S.kind='all';S.q='';S.tab='log';render();}
   else if('cast' in d){castDialog();}
   else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
-  else if('preview' in d){S.preview=true;S.tab='me';if(typeof newsRefreshInfo==='function')newsRefreshInfo();if(typeof hwRefreshInfo==='function')hwRefreshInfo();if(typeof wishRefreshInfo==='function')wishRefreshInfo();header();render();main.focus({preventScroll:true});}
-  else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else d.retry==='boot'?boot():render();}
+  else if('preview' in d)previewTo(true);
+  else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else if(d.retry==='courses')loadCourses();else if(d.retry==='lucky')luckyMine();else d.retry==='boot'?boot():render();}
   else if('more' in d){
     const box=$('list'),params={...JSON.parse(box.dataset.params),offset:+d.more},label=t.innerHTML;
     t.disabled=true;t.textContent='載入中…';
@@ -1433,7 +1575,7 @@ main.addEventListener('submit',e=>{
   if(form.id==='nickForm'){
     const v=$('nick').value.trim();
     if(v.length<2)return fail('nickErr','nick','暱稱至少要兩個字。');
-    busy(btn,async()=>{try{const r=await api('nickname',{name:v});S.info.nickname=r.nickname;header();clear('nickErr','nick');toast('暱稱已改為「'+r.nickname+'」'+(r.records?'，之前的 '+r.records+' 則紀錄也一併更新':''));}
+    busy(btn,async()=>{try{const r=await api('nickname',{name:v});S.info.nickname=r.nickname;header();clear('nickErr','nick');foldHint('nickFold',r.nickname);foldHint('set-mine',`我在這堂課叫「${r.nickname}」`);toast('暱稱已改為「'+r.nickname+'」'+(r.records?'，之前的 '+r.records+' 則紀錄也一併更新':''));}
       catch(error){fail('nickErr','nick',error.message);}});
   }else if(form.id==='pokeForm'){
     const v=$('poke').value.trim();
@@ -1450,12 +1592,12 @@ main.addEventListener('submit',e=>{
     busy(btn,async()=>{try{const r=await api('saveSettings',change);
         if(r.name!==undefined){S.info.course=r.name;$('gname').value=r.name;}if(r.forward!==undefined)S.info.forward=r.forward;
         if(r.week1!==undefined){S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;}
-        S.courses=null;header();clear('gnameErr','gname');toast('設定已儲存');if(r.week1!==undefined)render();}
+        S.courses=null;foldHint('courseFold','目前：'+S.info.course);header();clear('gnameErr','gname');toast('設定已儲存');if(r.week1!==undefined)render();}
       catch(error){fail('gnameErr','gname',error.message);}});
   }
 });
 
-$('unpreview').addEventListener('click',()=>{S.preview=false;S.tab='set';if(typeof newsRefreshInfo==='function')newsRefreshInfo();if(typeof hwRefreshInfo==='function')hwRefreshInfo();header();render();main.focus({preventScroll:true});});
+$('unpreview').addEventListener('click',()=>previewTo(false));
 
 // ---------- start ----------
 function loadSdk(){return new Promise((ok,fail)=>{const s=document.createElement('script');s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';s.onload=ok;s.onerror=()=>fail(Object.assign(new Error('LINE 元件載入失敗，請檢查網路。'),{code:'network'}));document.head.append(s);});}
@@ -1478,14 +1620,20 @@ async function boot(tab){
     // teacher has no poke of their own, so they land in the student preview there, to see what students see.
     // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
-    if(S.info.teacher&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
-    if(S.preview&&typeof wishRefreshInfo==='function'){const preview=await api('init');S.info.news=preview.news;S.info.wish=preview.wish;S.info.hw=preview.hw;S.info.member=preview.member;}
+    if(S.info.teacher&&!tab&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
+    if(S.preview){const next=await api('init');for(const key of ['news','wish','hw','member'])S.info[key]=next[key];}
     const teacherView=S.info.teacher&&!S.preview,own=TABS[teacherView?'teacher':'student'].map(t=>t[0]);
-    const toNick=!tab&&asked==='me'&&teacherView;
-    S.tab=tab||(asked==='news'&&S.info.news?'news':asked==='wish'?'wish':asked==='hand'&&S.info.hw?'hand':toNick?'set':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
+    // The menu's tiles are the students': the teacher's 摘要 is on 總覽, and their files are in 歷程.
+    // Their 我的 is in 設定: the nickname, or the 幸運號碼 switch for a link to today's goal.
+    const toNick=!tab&&asked==='me'&&teacherView,toLucky=toNick&&QUERY.get('at')==='lucky',toFiles=!tab&&asked==='files'&&teacherView;
+    if(toNick)S.setOpen=new Set([toLucky?'play':'mine']);if(toFiles)S.kind='upload';S.toSum=!tab&&asked==='sum'&&teacherView;
+    if(!tab)S.at=toPoke?'poke':asked==='me'&&['nick','lucky'].includes(QUERY.get('at'))?QUERY.get('at'):'';
+    S.first=asked||tab?'':'*'; // a link to one place keeps the reminders to one line
+    S.tab=tab||(asked==='news'&&S.info.news?'news':asked==='wish'?'wish':asked==='hand'&&S.info.hw?'hand':toNick?'set':toFiles?'log':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
+    if(S.first)S.first=S.tab;
     header();main.removeAttribute('aria-busy');$('tabs').hidden=false;render();
-    if(toNick){const f=$('nickForm');f.scrollIntoView({block:'center'});$('nick').focus({preventScroll:true});}
-    if(toPoke){const f=$('pokeForm');f.scrollIntoView({block:'center'});$('poke').focus({preventScroll:true});}
+    if(toLucky)$('set-play').scrollIntoView({block:'start'});
+    else if(toNick){const f=$('nickForm');f.scrollIntoView({block:'center'});$('nick').focus({preventScroll:true});}
   }catch(error){
     main.removeAttribute('aria-busy');$('tabs').hidden=true;
     if(!error.code)error=Object.assign(new Error('無法開啟頁面：'+error.message),{code:'network'});
@@ -1494,13 +1642,13 @@ async function boot(tab){
 }
 </script>
 <script src="roll.js?v=13fae98d01"></script>
-<script src="wish.js?v=57072c97a8"></script>
-<script src="news.js?v=151afa2c63"></script>
-<script src="seed.js?v=802a768c9f"></script>
-<script src="term.js?v=df1bf112b9"></script>
-<script src="mail.js?v=7ad7cb8d7e"></script>
-<script src="hand.js?v=7929cdb8a3"></script>
-<script src="members.js?v=f89b0dad0e"></script>
+<script src="wish.js?v=1fed71ea1c"></script>
+<script src="news.js?v=63bbf035b6"></script>
+<script src="seed.js?v=b4b8da48dd"></script>
+<script src="term.js?v=f398ef16c9"></script>
+<script src="mail.js?v=a1445dd57f"></script>
+<script src="hand.js?v=2c24728a32"></script>
+<script src="members.js?v=ab9b733ef1"></script>
 <script>boot();</script>
 </body>
 </html>

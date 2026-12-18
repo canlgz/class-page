@@ -3,19 +3,10 @@ var NEWS_TYPES={video:['🎬','影片'],paper:['📖','期刊論文'],event:['�
 var newsVisit,newsEdits=new Map(),newsDemo=new Map();
 function newsEntry(){
   var info=S.info.news;
-  if(!info||(!asTeacher()&&!info.n))return '';
+  if(!info)return '';
   var hint=asTeacher()&&info.ready?'有 '+info.ready+' 則等你挑':asTeacher()&&info.pending?'有一期還沒發布':
-    info.n?'這學期分享了 '+info.n+' 則':'挑幾則國際新知分享給同學';
-  return `<button type="button" class="card wish-entry" data-news="enter"><span class="wish-entry-icon">🌏</span><span class="grow"><strong>每週新知</strong><span class="hint">${esc(hint)}</span></span>›</button>`;
-}
-async function newsRefreshInfo(){
-  var info=S.info,preview=S.preview;
-  try{
-    var next=await api('init');
-    if(S.info!==info||S.preview!==preview)return;
-    info.news=next.news;
-    if(S.tab==='me'||S.tab==='home')render();
-  }catch(error){/* Optional entry refresh. */}
+    info.n?(asTeacher()?'這學期分享了 ':'這學期 ')+info.n+' 則':asTeacher()?'挑幾則國際新知分享給同學':'這學期還沒有新知';
+  return entry({icon:'🌏',tone:'news',title:'每週新知',hint:esc(hint),due:asTeacher()&&!!(info.ready||info.pending),attrs:'data-news="enter"'});
 }
 function newsLeave(){
   if(newsVisit){clearTimeout(newsVisit.timer);newsVisit=null;}
@@ -34,7 +25,7 @@ VIEW.news=async function(){
     var [list,manage]=await Promise.all([api('newsList'),teacher?api('newsManage'):null]);
     if(!newsCurrent(v))return;
     main.removeAttribute('aria-busy');
-    main.innerHTML=`<div class="news"><div class="news-row">${back}<strong>🌏 每週新知</strong></div>
+    main.innerHTML=`<div class="news">${subhead(back,'🌏 每週新知')}
       ${DEMO?'<p class="hint">示範資料，連結不會開啟外部網站。</p>':''}
       ${teacher?'<div id="newsSettings"></div><div id="newsStatus" aria-live="polite"></div><div id="newsPending"></div><div id="newsItems"></div><div id="newsAdd"></div><div id="newsBar" class="actionbar" hidden></div>':''}
       <h2 class="news-heading">這學期發布的新知</h2><div id="newsList"></div></div>`;

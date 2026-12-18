@@ -13,16 +13,23 @@ function hwPut(h){const i=H.list.findIndex(x=>x.id===h.id);if(i<0)H.list.unshift
 function hwGo(url){if(DEMO)toast('示範模式：正式版會在雲端硬碟打開');else if(window.liff&&liff.isInClient())liff.openWindow({url,external:true});else location.href=url;}
 
 // ---------- the ways in ----------
-function hwNotice(){
-  const box=$('hwTodos'),list=S.info.hw&&!asTeacher()&&S.info.hw.todo||[];if(!box)return;box.hidden=!list.length||S.tab==='hand'||S.info.member?.need==='out';
-  box.innerHTML=box.hidden?'':`<h2 id="hwTodosTitle" style="display:flex;justify-content:space-between;align-items:center">📤 還沒交的作業<button type="button" class="linkbtn" id="hwEnter" style="min-height:44px">去交作業 ›</button></h2><ul>${list.map(h=>`<li><span>${esc(h.title)}</span><span class="due">${h.over?'已截止，可補交':esc(hwDue(h))+' 截止'}</span></li>`).join('')}</ul>`;
-  if(!box.hidden)$('hwEnter').addEventListener('click',hwEnter);
-}
+// What is still to hand in shows in 下次要做的事 above every tab (index.html todoItems()).
+const hwNotice=()=>todos();
 function hwEnter(){S.tab='hand';render();main.focus({preventScroll:true});}
-const hwEntry=()=>S.info.hw?`<button type="button" class="card wish-entry" data-hw-enter aria-label="開啟作業"><span class="wish-entry-icon" aria-hidden="true">📤</span><span class="grow"><b>作業</b><span class="hint" style="display:block">${(S.info.hw.todo||[]).length?`還有 ${S.info.hw.todo.length} 份沒交`:'上傳作業、看自己交了什麼'}</span></span><span aria-hidden="true">›</span></button>`:'';
-async function hwRefreshInfo(){
-  const info=S.info,preview=S.preview;
-  try{const next=await api('init');if(S.info!==info||S.preview!==preview)return;S.info.hw=next.hw;S.info.member=next.member;hwNotice();if(typeof memberNotice==='function')memberNotice();if(S.tab==='me')render();}catch(error){}
+const hwEntry=()=>{if(!S.info.hw)return '';const n=(S.info.hw.todo||[]).length;
+  return entry({icon:'📤',tone:'hand',title:'作業',hint:n?`還有 ${n} 份沒交`:'看自己交了什麼',due:!!n,attrs:'data-hw-enter'});};
+// 總覽: how the nearest homework is going. It waits for the teacher once its time is past and someone is missing
+// (two weeks, like the student's own list); then a reminder can be sent from the 繳交 tab.
+const hwTeacherEntry=()=>S.info.hw?entry({icon:'📤',tone:'hand',title:'作業繳交',hint:S.info.hw.open?`${S.info.hw.open} 份收件中`:'出作業、看誰交了',attrs:'id="hwHome" data-goto="hand"'}):'';
+async function hwTeacherLoad(){
+  const row=$('hwHome'),hint=row?.querySelector?.('.hint');if(!hint||!S.info.hw?.open)return;
+  try{
+    const r=await api('hwList');if($('hwHome')!==row)return;
+    const open=r.hw.filter(h=>h.takes),late=open.filter(h=>h.over&&h.missing.length&&(Date.parse(today)-Date.parse(h.due.day))/864e5<=14),next=open.filter(h=>!h.over).at(-1);
+    if(late.length)hint.textContent=late.length>1?`${late.length} 份截止了還沒收齊`:`「${late[0].title}」截止了，還有 ${late[0].missing.length} 人沒交`;
+    else if(next)hint.textContent=`「${next.title}」已交 ${next.done.length}／${next.done.length+next.missing.length}，${todoDay(next.due.day)}截止`;
+    row.classList.toggle('is-due',!!late.length);homeDue();
+  }catch(error){if($('hwHome')===row)hint.textContent='暫時讀不到誰交了，點進去再試';}
 }
 // After handing in or taking back, the strip follows without asking the server again.
 function hwCount(){S.info.hw={todo:H.list.filter(h=>h.takes&&!h.done&&(!h.over||(Date.parse(today)-Date.parse(h.due.day))/864e5<=14)).map(h=>({id:h.id,title:h.title,due:h.due,over:h.over})).reverse()};hwNotice();}
@@ -44,7 +51,7 @@ function hwTeacher(){
   main.innerHTML=`<button type="button" class="btn primary block" data-hw="new">${ic('plus')}出作業</button>
     ${H.list.length?`<ul class="list" style="margin-top:16px">${H.list.map(h=>`<li><button type="button" class="rowbtn" data-hw="open" data-id="${h.id}">
       <div class="grow"><div style="overflow-wrap:anywhere"><b>${esc(h.title)}</b></div><div class="meta"><span class="num">${esc(hwDue(h))} 截止${h.over?'（已過）':''}</span></div></div>
-      <span class="tag ${h.missing.length?'no':'ok'} num">已交 ${h.done.length}／${h.done.length+h.missing.length}</span></button></li>`).join('')}</ul>`
+      <span class="tag ${!h.missing.length?'ok':h.over?'no':'wait'} num">已交 ${h.done.length}／${h.done.length+h.missing.length}</span></button></li>`).join('')}</ul>`
       :empty('還沒有作業。出一份作業，同學就能在課堂頁面上傳。')}
     <p class="hint">同學上傳的檔案只有你看得到，會放進這門課雲端資料夾裡的「作業」，不會出現在群組。</p>`;
 }
@@ -55,8 +62,7 @@ function hwHanded(h,p){
     ${only?`<button type="button" class="linkbtn" data-hw="unmark" data-id="${h.id}" data-who="${p.person}">取消</button>`:`<span class="tag ${p.late?'no':'ok'}">${p.late?'遲交':ic('ok')+'已交'}</span>`}</li>`;
 }
 function hwDetail(h){
-  main.innerHTML=`<button type="button" class="btn" data-hw="back">← 所有作業</button>
-    <h2 style="overflow-wrap:anywhere">${esc(h.title)}</h2>
+  main.innerHTML=`${subhead('<button type="button" class="btn" data-hw="back">← 所有作業</button>',esc(h.title))}
     <div class="card"><div class="num"><b>${esc(hwDue(h))} 截止</b></div><p class="hint">${h.late?'截止後可以補交，會標示遲交。':'截止後不能再交。'}</p>
       ${h.text?`<div class="text" style="margin-top:8px">${linkify(h.text)}</div>`:''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
@@ -115,19 +121,19 @@ function hwRemove(h){
 
 // ---------- the student ----------
 function hwStudent(){
-  main.innerHTML=`<button type="button" class="btn" data-hw="me">← 返回我的</button><h2>作業</h2>
+  main.innerHTML=`${subhead('<button type="button" class="btn" data-hw="me">← 返回我的</button>','作業')}
     ${H.list.length?H.list.map(hwCard).join(''):empty('目前沒有作業。')}
     <p class="hint">你交的檔案只有老師看得到，不會出現在群組裡。</p>`;
 }
 function hwCard(h){
-  const state=h.done?(h.late?'<span class="tag no">遲交</span>':`<span class="tag ok">${ic('ok')}已交</span>`):`<span class="tag no">${h.over?(h.takes?'已截止，可補交':'未交'):'還沒交'}</span>`;
+  const state=h.done?(h.late?'<span class="tag no">遲交</span>':`<span class="tag ok">${ic('ok')}已交</span>`):`<span class="tag ${h.over?'no':'wait'}">${h.over?(h.takes?'已截止，可補交':'未交'):'還沒交'}</span>`;
   return `<section class="card" data-hw-card="${h.id}" style="margin-bottom:12px"><div style="display:flex;gap:12px;align-items:flex-start"><b class="grow" style="overflow-wrap:anywhere">${esc(h.title)}</b>${state}</div>
     <p class="hint num">${esc(hwDue(h))} 截止</p>${h.text?`<div class="text" style="margin-top:8px">${linkify(h.text)}</div>`:''}
     ${h.mark&&!h.files.length&&!h.link?'<p class="hint">老師已經幫你標為已交。</p>':''}
     ${h.files.map(f=>`<div class="filebox">${ic('file')}<span>${esc(f.name)}<span class="meta num">${hwSize(f.size)}・${hwAt(f)} 上傳</span></span>${h.takes?`<button type="button" class="linkbtn" data-hw="drop" data-id="${h.id}" data-file="${f.id}" aria-label="移除 ${esc(f.name)}">移除</button>`:''}</div>`).join('')}
     ${h.link?`<div class="filebox"><span>${linkify(h.link)}</span>${h.takes?`<button type="button" class="linkbtn" data-hw="unlink" data-id="${h.id}" aria-label="移除連結">移除</button>`:''}</div>`:''}
     ${h.takes?`<input type="file" multiple class="sr" tabindex="-1" aria-hidden="true" id="hwFile-${h.id}" data-hw-file="${h.id}">
-      <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn primary grow" data-hw="pick" data-id="${h.id}" style="flex:1">${ic('plus')}${h.files.length?'再加檔案':'選檔案上傳'}</button><button type="button" class="btn" data-hw="link" data-id="${h.id}">貼連結</button></div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn${h.done?'':' primary'} grow" data-hw="pick" data-id="${h.id}" style="flex:1">${ic('plus')}${h.files.length?'再加檔案':'選檔案上傳'}</button><button type="button" class="btn" data-hw="link" data-id="${h.id}">貼連結</button></div>
       <p class="hint" role="status" id="hwStatus-${h.id}">每個檔案 ${H.mb} MB 以內。同名的檔案會換成新的。</p>`:'<p class="hint">已經截止，不能再更改。</p>'}</section>`;
 }
 const hwRead=file=>new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>fail(new Error('讀不到「'+file.name+'」，請重新選一次。'));r.readAsDataURL(file);});
