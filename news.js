@@ -127,7 +127,7 @@ function newsPending(data){
   var unknown=e.state==='sending',expired=e.first&&Date.now()-e.first>=86400000;
   var reply=e.how==='reply'&&!unknown,attempted=unknown||e.count>0||!!e.first;
   var message=e.message||(unknown?'正在送出，請先看群組有沒有收到。':'');
-  var options=reply?'到群組打 //新知 就會貼出來，不花額度。':'';
+  var options=reply?'到群組打 //新知 就會貼出來，不花額度。私訊打 //新知 只會預覽。':'';
   if(expired)options+='第一次推播已經超過 24 小時，請先看過群組再選。';
   else options+=(reply?'改成現在直接推播的話，':'直接推播到群組的話，')+newsQuota(data);
   var sent=attempted?'已送到，標為已發布':DEMO?'示範：當作已在群組打 //新知':'';
@@ -421,7 +421,7 @@ function demoNews(action,b){
       })};
       d.items=d.items.filter(x=>!e.original.includes(x));
       if(b.how==='push')return publish();
-      return {message:'示範已存好，可以接著模擬在群組打 //新知。'};
+      return {message:'示範已存好，可以接著模擬在群組打 //新知。私訊打 //新知 只會預覽。'};
     case 'newsPending':
       if(b.do==='drop'){d.items=e.original.concat(d.items);d.pending=null;}
       else if(b.do!=='reply')return publish();
