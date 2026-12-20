@@ -94,7 +94,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','newsList','newsManage','log','me','file','photos','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwOpen','termStatus','termSetupInfo'].includes(action);
+  const readOnly=['init','newsList','newsManage','log','me','file','photos','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwPeople','hwOpen','termStatus','termSetupInfo'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -1774,7 +1774,7 @@ async function boot(tab){
 <script src="seed.js?v=b4b8da48dd"></script>
 <script src="term.js?v=f398ef16c9"></script>
 <script src="mail.js?v=a1445dd57f"></script>
-<script src="hand.js?v=2c24728a32"></script>
+<script src="hand.js?v=c9ad042052"></script>
 <script src="members.js?v=1d8889cf09"></script>
 <script>boot();</script>
 </body>
