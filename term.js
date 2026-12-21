@@ -51,16 +51,21 @@ function termPaint(box,v,expanded=false){
 }
 async function loadTermStatus(box,expanded=false,focus){
   if(!box)return;
+  const prev=S.termStatus?JSON.stringify(S.termStatus):'';
+  if(S.termStatus&&focus===undefined)termPaint(box,S.termStatus,expanded);
   try{
     const v=await api('termStatus');
     if($('termSettings')!==box)return;
-    termPaint(box,v,expanded);
+    S.termStatus=v;
+    if(!prev||focus!==undefined||JSON.stringify(v)!==prev)termPaint(box,v,expanded);
     if(focus!==undefined)box.querySelector(`[data-n="${focus}"]`)?.focus();
     return v;
   }catch(error){
     if($('termSettings')!==box)return;
-    box.hidden=error.code==='bad_request';
-    box.innerHTML=box.hidden?'':'<h3>🎓 開新學期</h3>'+problem(error,'view');
+    if(error.code==='bad_request'){S.termStatus=null;box.hidden=true;box.innerHTML='';return;}
+    if(prev)return;
+    box.hidden=false;
+    box.innerHTML='<h3>🎓 開新學期</h3>'+problem(error,'view');
   }
 }
 function termDialog(box,v){
@@ -105,6 +110,9 @@ async function termStart(box,monday,button,errorBox,close){
       if(typeof W!=='undefined')Object.assign(W,{state:null,view:'tree',visit:null,dismissed:false});
       if(typeof R!=='undefined'){rollLeave();Object.assign(R,{state:null,hist:null,session:null});}
       if(typeof H!=='undefined')Object.assign(H,{list:null,open:''});
+      if(typeof MB!=='undefined')MB.data=null;
+      if(typeof M!=='undefined')Object.assign(M,{step:'',email:'',data:null});
+      if(typeof newsCache!=='undefined')newsCache.clear();
       try{if(typeof wishSeenKey==='function')localStorage.removeItem(wishSeenKey());}catch(error){}
       await boot('set');
       main.focus({preventScroll:true});

@@ -11,7 +11,10 @@
   誰是老師、誰能看什麼都由後端決定。
   config.js 未填、或網址帶 ?demo（老師版：?demo=teacher）時，以假資料示範，不連 LINE 也不連 GAS。
 -->
-<link rel="stylesheet" href="app.css?v=af1838b4a1">
+<link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="stylesheet" href="app.css?v=cbeeb2f01d">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -367,8 +370,11 @@ const api=(action,body={})=>{
 const initialState=()=>({preview:false,tab:'log',q:'',day:'',summaryTab:'talk',kind:'all',fileKind:'upload',person:null,select:false,picked:new Map(),range:'this',from:'',to:'',info:null,courses:null,
   // `todoOpen`: null until the person opens or closes 下次要做的事; `setOpen`: the groups open in 設定;
   // `at`: where a link asked to land inside a tab (?at=nick, ?at=lucky, ?tab=poke).
-  todoOpen:null,first:'',setOpen:new Set(['class']),at:'',summaryView:'',summaryData:null,meet:'',meetEdit:false,schedule:null});
+  todoOpen:null,first:'',setOpen:new Set(['class']),at:'',summaryView:'',summaryData:null,meet:'',meetEdit:false,schedule:null,
+  logCache:new Map(),handCache:new Map(),overviewData:null,meData:null,pokeData:null,luckyMineData:null,
+  scheduleView:null,praiseStats:null,wishNudge:null,notesStatus:null,seedStatus:null,termStatus:null});
 const S=initialState();
+function dropLogCache(){S.logCache.clear();S.handCache.clear();S.overviewData=null;}
 // Nothing of the class left behind may stay: filters, picked messages, summaries, the meeting link, a seat
 // map being drawn, the roll call, the wish tree. Requests still under way are dropped by api().
 function leaveClass(){
@@ -380,6 +386,8 @@ function leaveClass(){
   if(typeof W==='object')Object.assign(W,{state:null,pending:false,view:'tree',unanswered:false,dialog:null,dismissed:false,visit:null});
   if(typeof H==='object')Object.assign(H,{list:null,open:''});
   if(typeof MB==='object')Object.assign(MB,{data:null,saving:false});
+  if(typeof M==='object')Object.assign(M,{step:'',email:'',data:null});
+  if(typeof newsCache==='object')newsCache.clear();
 }
 // Five tabs at most: the teacher finds files through 歷程's 檔案與圖片 filter.
 const TABS={student:[['log','歷程','list'],['sum','摘要','chart'],['files','檔案','folder'],['roll','點名','pin'],['me','我的','user']],
@@ -487,7 +495,7 @@ const photoMissed=key=>!photoKeep.has(key)&&Date.now()-(photoBad.get(key)||0)<12
 function photoLeave(){for(const kept of [photoKeep,photoBig,photoBad])kept.clear();photoWait=[];photoRun=photoLook=photoBigRun=null;}
 const photoBy=m=>`${m.who||'（未設定暱稱）'}・${dayLabel(m.day)} ${m.time}`;
 function photoSpot(m){
-  const src=photoKeep.get(m.photo),inside=src?`<img src="${esc(src)}" alt="">`:ic('image'),name=m.type==='file'?`<span class="photo-name">${esc(m.text)}</span>`:'';
+  const src=photoKeep.get(m.photo),inside=src?`<img src="${esc(src)}" alt="" decoding="async">`:ic('image'),name=m.type==='file'?`<span class="photo-name">${esc(m.text)}</span>`:'';
   const box=`<span class="photo-box${src?'':' wait'}" ${src?'':`data-ph="${m.row}" data-key="${esc(m.photo)}"`}>${inside}</span>${name}`;
   // While picking messages to broadcast the picture only shows what is picked.
   return S.select?`<div class="photo" data-name="${esc(m.text)}">${box}</div>`
@@ -526,7 +534,7 @@ async function photoLoad(){
 const photoSafe=src=>/^data:image\/(jpeg|png|gif|webp);base64,/.test(src||'')||(DEMO&&/^data:image\/svg/.test(src||''))?src:'';
 function photoPut(spot,row,src){
   photoEye?.unobserve(spot);
-  if(src){spot.innerHTML=`<img src="${esc(src)}" alt="">`;spot.classList.remove('wait');spot.removeAttribute('data-ph');return;}
+  if(src){spot.innerHTML=`<img src="${esc(src)}" alt="" decoding="async">`;spot.classList.remove('wait');spot.removeAttribute('data-ph');return;}
   const holder=spot.closest('.photo');
   holder.outerHTML=fileLine({row,text:holder.dataset.name,type:'image'});
 }
@@ -576,7 +584,7 @@ function photoView(from){
     const p=all[at],big=photoBig.get(p.key),src=big||photoKeep.get(p.key);
     const note=big?'':!p.tried?'載入清楚的圖片…':src?'目前只有這張小圖，想看清楚請按「取回原圖」。':'這張圖現在讀不到，請按「取回原圖」。';
     stage.classList.remove('close-up');
-    stage.innerHTML=(src?`<img src="${esc(src)}" alt="${esc(p.by)} 傳的圖片">`:ic('image'))+(note?`<p class="photo-note" role="status">${note}</p>`:'');
+    stage.innerHTML=(src?`<img src="${esc(src)}" alt="${esc(p.by)} 傳的圖片" decoding="async">`:ic('image'))+(note?`<p class="photo-note" role="status">${note}</p>`:'');
   }
   photoLook={want:()=>{const p=all[at];return p.tried||photoBig.has(p.key)?null:p;},ready:p=>{if(all[at]===p)paint();}};
   const onKey=e=>{if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(at-1);else if(e.key==='ArrowRight')show(at+1);};
@@ -604,20 +612,24 @@ function photoView(from){
 const more=data=>data.next===null?'':`<button type="button" class="btn block" style="margin-top:16px" data-more="${data.next}">載入更早的紀錄</button>`;
 // `limit`: only the first few, with a button for the rest (我的). The rest is already here: no second request.
 async function fillList(box,params,emptyText,limit=0){
-  const mine=++seq;skeleton(box);
+  const mine=++seq,key=JSON.stringify(params),cached=S.logCache.get(key);
+  let expanded=false;
+  const paint=(data,all)=>{
+    expanded=all;
+    const short=!all&&limit&&data.total>limit;
+    box.innerHTML=`<p class="hint" aria-live="polite">共 ${data.total} 則</p>`+(data.items.length?grouped(short?data.items.slice(0,limit):data.items):empty(emptyText))+
+      (short?`<button type="button" class="btn block" style="margin-top:12px" id="listAll">看全部 ${data.total} 則</button>`:more(data));
+    photoWatch();
+    if(short)$('listAll').addEventListener('click',()=>{paint(data,true);box.setAttribute('tabindex','-1');box.focus({preventScroll:true});});
+    box.dataset.params=key;box.dataset.lastDay=data.items.length?data.items.at(-1).day:'';
+  };
+  if(cached){box.removeAttribute('aria-busy');paint(cached,false);}else skeleton(box);
   try{
     const data=await api('log',params);if(mine!==seq)return;
+    S.logCache.set(key,data);if(S.logCache.size>16)S.logCache.delete(S.logCache.keys().next().value);
     box.removeAttribute('aria-busy');
-    const paint=all=>{
-      const short=!all&&limit&&data.total>limit;
-      box.innerHTML=`<p class="hint" aria-live="polite">共 ${data.total} 則</p>`+(data.items.length?grouped(short?data.items.slice(0,limit):data.items):empty(emptyText))+
-        (short?`<button type="button" class="btn block" style="margin-top:12px" id="listAll">看全部 ${data.total} 則</button>`:more(data));
-      photoWatch();
-      if(short)$('listAll').addEventListener('click',()=>{paint(true);box.setAttribute('tabindex','-1');box.focus({preventScroll:true});});
-    };
-    paint(false);
-    box.dataset.params=JSON.stringify(params);box.dataset.lastDay=data.items.length?data.items.at(-1).day:'';
-  }catch(error){if(mine!==seq)return;box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+    if(!cached||JSON.stringify(data)!==JSON.stringify(cached))paint(data,expanded);
+  }catch(error){if(mine!==seq)return;box.removeAttribute('aria-busy');if(!cached)box.innerHTML=problem(error,'view');}
 }
 const logParams=()=>({q:S.q,kind:S.kind,...(S.day?{day:S.day}:{}),...(S.person?{person:S.person.id}:{})});
 const LOG_EMPTY='找不到符合的訊息。試試較短的關鍵字，或清除篩選。';
@@ -691,7 +703,8 @@ function paintBreakNotice(){
   box.innerHTML=lines.map(line=>`<p>${esc(line)}</p>`).join('');
 }
 function updateBreaks(schedule,notice){
-  S.schedule=schedule;if(!S.info)return;S.info.breaks=schedule?.breaks||{};
+  S.schedule=schedule;if(S.overviewData)S.overviewData={...S.overviewData,schedule};if(S.scheduleView)S.scheduleView={...S.scheduleView,schedule};
+  if(!S.info)return;S.info.breaks=schedule?.breaks||{};
   S.info.notice=notice===undefined?breakNotice(schedule):notice;paintBreakNotice();paintBreakSettings();
 }
 function meetSessionLine(){
@@ -768,7 +781,7 @@ function meetCard(){
 function meetRepaint(){const el=$('meetCard'),open=$('meetFold')?.open;if(!el)return;el.outerHTML=meetCard();if(open&&$('meetFold'))$('meetFold').open=true;}
 // A new Meet from the teacher's Gmail (meet-helper/). Replacing a saved link asks first.
 async function meetCreate(btn){
-  const go=async()=>{try{const r=await api('meetCreate');S.meet=r.meet;S.meetEdit=false;meetRepaint();toast('已產生會議連結');return true;}
+  const go=async()=>{try{const r=await api('meetCreate');S.meet=r.meet;if(S.overviewData)S.overviewData={...S.overviewData,meet:r.meet};S.meetEdit=false;meetRepaint();toast('已產生會議連結');return true;}
     catch(error){toast(error.message,'alert');return false;}};
   if(!S.meet)return busy(btn,go);
   const close=sheet(`<h3 id="sheetTitle">重新產生會議連結？</h3>
@@ -815,17 +828,23 @@ function luckyPaint(v){
   </div>`;
 }
 // The teacher's 推薦 list: everyone praised this semester, teacher's and classmates' apart.
+function praiseStatsPaint(box,v){
+  if(!box)return;S.praiseStats=v;box.removeAttribute('aria-busy');
+  box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${PRAISE_HOW}老師推薦不限次數，群組裡不會有機器人回覆。</p>
+    ${v.people.length?`<ul class="list" style="margin-top:12px">${v.people.map(p=>`<li><div class="grow"><b>${esc(p.who)}</b><div class="meta"><span>老師推薦 ${p.teacher}</span><span>同學推薦 ${p.peers}（${p.givers} 位）</span></div></div></li>`).join('')}</ul>`:'<p class="hint">這學期還沒有人被推薦。</p>'}</div>`;
+}
 async function loadPraise(box){
-  if(!box)return;skeleton(box,[76]);
+  if(!box)return;
+  const prev=S.praiseStats?JSON.stringify(S.praiseStats):'';
+  if(S.praiseStats)praiseStatsPaint(box,S.praiseStats);else skeleton(box,[76]);
   try{
-    const v=await api('praiseStats');if($('praiseStats')!==box)return;box.removeAttribute('aria-busy');
-    box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${PRAISE_HOW}老師推薦不限次數，群組裡不會有機器人回覆。</p>
-      ${v.people.length?`<ul class="list" style="margin-top:12px">${v.people.map(p=>`<li><div class="grow"><b>${esc(p.who)}</b><div class="meta"><span>老師推薦 ${p.teacher}</span><span>同學推薦 ${p.peers}（${p.givers} 位）</span></div></div></li>`).join('')}</ul>`:'<p class="hint">這學期還沒有人被推薦。</p>'}</div>`;
-  }catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+    const v=await api('praiseStats');if($('praiseStats')!==box)return;
+    if(!prev||JSON.stringify(v)!==prev)praiseStatsPaint(box,v);
+  }catch(error){box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'view');}
 }
 // 許願樹群組提醒's switch for this class.
 function wishNudgePaint(v){
-  const box=$('wishNudgeSettings');if(!box)return;
+  const box=$('wishNudgeSettings');if(!box)return;S.wishNudge=v;
   box.innerHTML=`<div class="card">
     <div class="rowline"><span class="tag ${v.on?'ok':''}">${v.on?'開啟中':'關閉'}</span><span class="grow"></span>
       <button type="button" class="btn${v.on?'':' primary'}" data-wishnudgeswitch="${v.on?'off':'on'}">${v.on?'關掉':'打開群組提醒'}</button></div>
@@ -833,13 +852,15 @@ function wishNudgePaint(v){
   </div>`;
 }
 async function loadWishNudge(box){
-  if(!box)return;skeleton(box,[76]);
-  try{const v=await api('groupWishNudgeStatus');if($('wishNudgeSettings')!==box)return;box.removeAttribute('aria-busy');wishNudgePaint(v);}
-  catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+  if(!box)return;
+  const prev=S.wishNudge?JSON.stringify(S.wishNudge):'';
+  if(S.wishNudge){box.removeAttribute('aria-busy');wishNudgePaint(S.wishNudge);}else skeleton(box,[76]);
+  try{const v=await api('groupWishNudgeStatus');if($('wishNudgeSettings')!==box)return;box.removeAttribute('aria-busy');if(!prev||JSON.stringify(v)!==prev)wishNudgePaint(v);}
+  catch(error){box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'view');}
 }
 // 歷程補充's switch for this class.
 function notesPaint(v){
-  const box=$('notesSettings');if(!box)return;
+  const box=$('notesSettings');if(!box)return;S.notesStatus=v;
   box.innerHTML=`<div class="card">
     <div class="rowline"><span class="tag ${v.on?'ok':''}">${v.on?'開啟中':'關閉'}</span><span class="grow"></span>
       <button type="button" class="btn${v.on?'':' primary'}" data-notesswitch="${v.on?'off':'on'}">${v.on?'關掉':'打開歷程補充'}</button></div>
@@ -850,14 +871,18 @@ function notesPaint(v){
   </div>`;
 }
 async function loadNotes(box){
-  if(!box)return;skeleton(box,[76]);
-  try{const v=await api('notesStatus');if($('notesSettings')!==box)return;box.removeAttribute('aria-busy');notesPaint(v);}
-  catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+  if(!box)return;
+  const prev=S.notesStatus?JSON.stringify(S.notesStatus):'';
+  if(S.notesStatus){box.removeAttribute('aria-busy');notesPaint(S.notesStatus);}else skeleton(box,[76]);
+  try{const v=await api('notesStatus');if($('notesSettings')!==box)return;box.removeAttribute('aria-busy');if(!prev||JSON.stringify(v)!==prev)notesPaint(v);}
+  catch(error){box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'view');}
 }
 async function loadLucky(box){
-  if(!box)return;skeleton(box,[76]);
-  try{const v=await api('luckyStatus');if($('luckySettings')!==box)return;box.removeAttribute('aria-busy');luckyPaint(v);}
-  catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+  if(!box)return;
+  const prev=S.lucky?JSON.stringify(S.lucky):'';
+  if(S.lucky){box.removeAttribute('aria-busy');luckyPaint(S.lucky);}else skeleton(box,[76]);
+  try{const v=await api('luckyStatus');if($('luckySettings')!==box)return;box.removeAttribute('aria-busy');if(!prev||JSON.stringify(v)!==prev)luckyPaint(v);}
+  catch(error){box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'view');}
 }
 
 // OpenAI's spend this month on the teacher's LINE menu needs a read-only Admin key. It is saved here
@@ -896,34 +921,45 @@ function openAiPaint(st,editing){
       ${st.set?'<button type="button" class="btn block" style="margin-top:8px" data-openaicancel>取消</button>':''}</form>`;
 }
 async function loadOpenAi(box){
-  if(!box)return;skeleton(box,[76]);
-  try{const st=await api('openAiStatus');if($('openAiSettings')!==box)return;box.removeAttribute('aria-busy');openAiPaint(st,false);}
-  catch(error){box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+  if(!box)return;
+  const prev=S.openAi?JSON.stringify(S.openAi):'';
+  if(S.openAi){box.removeAttribute('aria-busy');openAiPaint(S.openAi,false);}else skeleton(box,[76]);
+  try{const st=await api('openAiStatus');if($('openAiSettings')!==box)return;box.removeAttribute('aria-busy');
+    const editing=S.openAiBalanceEdit||['openAiKey','openAiBalance'].includes(document.activeElement?.id);
+    if(!prev||(!editing&&JSON.stringify(st)!==prev))openAiPaint(st,false);else S.openAi=st;
+  }catch(error){box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'view');}
 }
 
+function schedulePaint(box,{schedule,suggestion}){
+  S.scheduleView={schedule,suggestion};
+  updateBreaks(schedule);
+  const value=schedule||suggestion||{};
+  box.removeAttribute('aria-busy');
+  box.innerHTML=`<form class="card" id="scheduleForm">
+    <label class="f" for="scheduleDay">星期</label>
+    <select class="t" id="scheduleDay" required><option value="">請選擇</option>
+      ${[...scheduleDays].map((day,i)=>`<option value="${i+1}" ${value.day===i+1?'selected':''}>星期${day}</option>`).join('')}</select>
+    <div class="schedule-times">
+      <div><label class="f" for="scheduleStart">開始</label><input class="t" type="time" id="scheduleStart" value="${esc(value.start||'')}" required></div>
+      <div><label class="f" for="scheduleEnd">結束</label><input class="t" type="time" id="scheduleEnd" value="${esc(value.end||'')}" required></div>
+    </div>
+    <p class="hint">${scheduleMeetHint}</p>
+    <p class="hint" id="scheduleSuggestion" ${suggestion?'':'hidden'}>依這學期的訊息推算，請確認</p>
+    <p class="hint" id="scheduleStatus" role="status" hidden></p><p class="err" id="scheduleError" role="alert" hidden></p>
+    <button type="submit" class="btn primary block" style="margin-top:16px">儲存上課時間</button>
+  </form>`;
+}
 async function loadSchedule(box){
-  skeleton(box,[135]);
+  if(!box)return;
+  const prev=S.scheduleView?JSON.stringify(S.scheduleView):'';
+  if(S.scheduleView)schedulePaint(box,S.scheduleView);else skeleton(box,[135]);
   try{
-    const {schedule,suggestion}=await api('schedule');if($('scheduleSettings')!==box)return;
-    updateBreaks(schedule);
-    const value=schedule||suggestion||{};
-    box.removeAttribute('aria-busy');
-    box.innerHTML=`<form class="card" id="scheduleForm">
-      <label class="f" for="scheduleDay">星期</label>
-      <select class="t" id="scheduleDay" required><option value="">請選擇</option>
-        ${[...scheduleDays].map((day,i)=>`<option value="${i+1}" ${value.day===i+1?'selected':''}>星期${day}</option>`).join('')}</select>
-      <div class="schedule-times">
-        <div><label class="f" for="scheduleStart">開始</label><input class="t" type="time" id="scheduleStart" value="${esc(value.start||'')}" required></div>
-        <div><label class="f" for="scheduleEnd">結束</label><input class="t" type="time" id="scheduleEnd" value="${esc(value.end||'')}" required></div>
-      </div>
-      <p class="hint">${scheduleMeetHint}</p>
-      <p class="hint" id="scheduleSuggestion" ${suggestion?'':'hidden'}>依這學期的訊息推算，請確認</p>
-      <p class="hint" id="scheduleStatus" role="status" hidden></p><p class="err" id="scheduleError" role="alert" hidden></p>
-      <button type="submit" class="btn primary block" style="margin-top:16px">儲存上課時間</button>
-    </form>`;
+    const next=await api('schedule');if($('scheduleSettings')!==box)return;
+    const editing=['scheduleDay','scheduleStart','scheduleEnd'].includes(document.activeElement?.id);
+    if(!prev||(!editing&&JSON.stringify(next)!==prev))schedulePaint(box,next);else S.scheduleView=next;
   }catch(error){
     if($('scheduleSettings')!==box)return;
-    box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');
+    box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'view');
   }
 }
 
@@ -1130,18 +1166,20 @@ function summaryHome(){
     <p class="hint">這堂課尚未開始，還沒有可查看的週次。</p></section>`;
 }
 
-async function loadSummary(mine){
-  const box=$('weeklySummary');skeleton(box,[76]);
+async function loadSummary(mine,req){
+  const box=$('weeklySummary');if(!box)return;
+  const prev=S.summaryData?JSON.stringify(S.summaryData):'';
+  if(S.summaryData){box.removeAttribute('aria-busy');summaryHome();}else skeleton(box,[76]);
   try{
-    const data=await api('summaries');
-    if(mine!==seq)return;
+    const data=await (req||api('summaries'));
+    if(mine!==seq||!$('weeklySummary'))return;
     // An older backend answers in another shape; without `fresh` this page cannot draw it.
     if(data.weeks.length&&!('fresh' in data.weeks[0])){if(asTeacher())box.remove();else box.innerHTML=empty('摘要暫時無法顯示。');return;}
-    S.summaryData=data;box.removeAttribute('aria-busy');summaryHome();
+    S.summaryData=data;box.removeAttribute('aria-busy');if(!prev||JSON.stringify(data)!==prev)summaryHome();
   }catch(error){
-    if(mine!==seq)return;
+    if(mine!==seq||!$('weeklySummary'))return;
     if(error.code==='bad_request'){if(asTeacher())box.remove();else box.innerHTML=empty('這堂課還沒有開始，還沒有摘要。');return;}
-    box.removeAttribute('aria-busy');box.innerHTML=problem(error,'summary');
+    box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'summary');
   }
 }
 
@@ -1254,9 +1292,13 @@ const VIEW={
   },
   async home(){
     if(S.summaryView){summaryScreen();return;}
-    const mine=++seq;skeleton(main,[76,76,150,56,56]);
-    try{
-      const o=await api('overview');if(mine!==seq)return;main.removeAttribute('aria-busy');
+    const mine=++seq;
+    const overviewReq=api('overview');
+    const sumReq=api('summaries');sumReq.catch(()=>{});
+    const hwReq=S.info.hw?.open&&typeof hwTeacherLoad==='function'?api('hwList'):null;hwReq?.catch(()=>{});
+    const mbReq=S.info.member&&typeof memberTeacherLoad==='function'?api('members'):null;mbReq?.catch(()=>{});
+    const paintHome=(o,keepFolds=false)=>{
+      const openIds=keepFolds?['meetFold','memberFold','rosterFold','weekFold'].filter(id=>$(id)?.open):[];
       const max=Math.max(1,...o.week.map(w=>w.count));S.meet=o.meet||'';S.schedule=o.schedule;
       S.semesterWeeks=o.semesterWeeks??DEFAULT_SEMESTER_WEEKS;S.meetEdit=false;
       main.innerHTML=`${meetCard()}
@@ -1280,12 +1322,31 @@ const VIEW={
             body:`<div class="bars" role="img" aria-label="近七天紀錄數：${o.week.map(w=>w.day.slice(5)+' '+w.count+' 則').join('，')}">
           ${o.week.map(w=>`<div class="${w.day===today?'today':''}"><span class="num">${w.count}</span><i style="height:${Math.round(w.count/max*80)}%"></i><span class="num">${+w.day.slice(8)}日</span></div>`).join('')}</div>
           <p class="hint">綠色是今天。</p>`})}</div>`;
+      openIds.forEach(id=>{if($(id))$(id).open=true;});
       homeDue();
-      if(typeof hwTeacherLoad==='function')hwTeacherLoad();
       if(typeof mailTeacherReady==='function')mailTeacherReady();
-      if(typeof memberTeacherLoad==='function')memberTeacherLoad();
-      loadSummary(mine);
-    }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');main.innerHTML=problem(error,'view');}
+    };
+    const prev=S.overviewData?JSON.stringify(S.overviewData):'';
+    if(S.overviewData){
+      main.removeAttribute('aria-busy');
+      paintHome({...S.overviewData,meet:S.meet,schedule:S.schedule},false);
+      if(typeof hwTeacherApply==='function'&&typeof H==='object'&&H.list)hwTeacherApply(H.list);
+      if(typeof mbPaint==='function'&&typeof MB==='object'&&MB.data)mbPaint();
+      if(S.summaryData)summaryHome();
+    }else skeleton(main,[76,76,150,56,56]);
+    try{
+      const o=await overviewReq;if(mine!==seq)return;main.removeAttribute('aria-busy');
+      const changed=!prev||JSON.stringify(o)!==prev||o.meet!==S.meet||JSON.stringify(o.schedule)!==JSON.stringify(S.schedule);
+      S.overviewData=o;
+      if(changed){
+        paintHome(o,!!prev);
+        if(prev&&S.summaryData)summaryHome();
+        if(prev&&typeof mbPaint==='function'&&typeof MB==='object'&&MB.data)mbPaint();
+      }
+      if(typeof hwTeacherLoad==='function')hwTeacherLoad(hwReq);
+      if(typeof memberTeacherLoad==='function')memberTeacherLoad(mbReq);
+      loadSummary(mine,sumReq);
+    }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');if(!prev)main.innerHTML=problem(error,'view');}
   },
   hand(){
     const [from,to]=range();
@@ -1346,14 +1407,19 @@ const setGroups=()=>[
       <section id="termSettings" hidden></section>`},
   {id:'mine',icon:'🙋',tone:'ask',title:'我的暱稱',hint:`我在這堂課叫「${esc(S.info.nickname||'')}」`,body:`
       <section>${nickForm()}</section>`}];
+function coursesPaint(box,courses){
+  box.removeAttribute('aria-busy');
+  box.innerHTML=`<div class="card" role="radiogroup" aria-label="課程">${courses.map(c=>`<label class="radio"><input type="radio" name="course" value="${c.code}" ${c.current?'checked':''}>
+      <span class="grow">${esc(c.name)}<span class="meta">最後活動 ${when(c.last)}</span></span></label>`).join('')}</div>`;
+}
 async function loadCourses(){
-  const box=$('courses');if(!box)return;skeleton(box,[56,56]);
+  const box=$('courses');if(!box)return;
+  const prev=S.courses?JSON.stringify(S.courses):'';
+  if(S.courses)coursesPaint(box,S.courses);else skeleton(box,[56,56]);
   try{
     const courses=await api('courses');if($('courses')!==box)return;
-    S.courses=courses;box.removeAttribute('aria-busy');
-    box.innerHTML=`<div class="card" role="radiogroup" aria-label="課程">${S.courses.map(c=>`<label class="radio"><input type="radio" name="course" value="${c.code}" ${c.current?'checked':''}>
-        <span class="grow">${esc(c.name)}<span class="meta">最後活動 ${when(c.last)}</span></span></label>`).join('')}</div>`;
-  }catch(error){if($('courses')!==box)return;box.removeAttribute('aria-busy');box.innerHTML=problem(error,'courses');}
+    S.courses=courses;if(!prev||JSON.stringify(courses)!==prev)coursesPaint(box,courses);
+  }catch(error){if($('courses')!==box)return;box.removeAttribute('aria-busy');if(!prev)box.innerHTML=problem(error,'courses');}
 }
 // `toggle` does not bubble, so it is caught on the way down.
 main.addEventListener('toggle',e=>{
@@ -1372,7 +1438,14 @@ async function previewTo(on){
   const info=S.info,from=S.tab;
   const tab=on?{home:'log',set:'me'}[from]||from:S.twin?.[0]===from?S.twin[1]:{sum:'home',files:'log',me:'home'}[from]||from;
   S.twin=on?[tab,from]:null;if(!on&&from==='files')S.kind='upload';
-  S.preview=on;S.tab=tab;S.at='';S.first='';S.person=null;S.select=false;S.picked.clear();S.summaryView='';S.summaryData=null;document.querySelector('.actionbar')?.remove?.();
+  S.preview=on;S.tab=tab;S.at='';S.first='';S.person=null;S.select=false;S.picked.clear();S.summaryView='';S.summaryData=null;
+  dropLogCache();S.meData=null;S.pokeData=null;S.luckyMineData=null;
+  if(typeof R==='object')Object.assign(R,{state:null,hist:null,session:null});
+  if(typeof W==='object')Object.assign(W,{state:null,visit:null});
+  if(typeof H==='object')Object.assign(H,{list:null,open:''});
+  if(typeof MB==='object')MB.data=null;
+  if(typeof M==='object')M.data=null;
+  document.querySelector('.actionbar')?.remove?.();
   seq++;header();tabs();skeleton();window.scrollTo(0,0);
   try{
     const next=await api('init');if(S.info!==info||S.preview!==on)return;
@@ -1398,64 +1471,81 @@ function pokeShow(open){
   const box=$('pokeBox');if(!box)return;box.hidden=!open;$('pokeOpen').setAttribute('aria-expanded',String(open));
   if(open)$('poke').focus({preventScroll:true});
 }
+function pokeMinePaint(box,r){
+  const when=x=>`${Number(x.day.slice(5,7))}/${Number(x.day.slice(8,10))} ${x.time}`;
+  const answer=r.pokes.flatMap(p=>p.replies).sort((a,b)=>(a.day+a.time<b.day+b.time?1:-1))[0],hint=$('pokeOpen')?.querySelector('.hint');
+  if(answer&&hint)hint.textContent=`${Number(answer.day.slice(5,7))}/${Number(answer.day.slice(8,10))} 有回覆`;
+  box.innerHTML=r.pokes.length?`<h3 style="margin:16px 0 4px;font-size:15px">我戳過的訊息</h3><p class="hint" style="margin:0 0 8px">老師的回覆會出現在這裡，只有你看得到。</p>`+r.pokes.map(p=>`<div class="card">
+    <p class="hint" style="margin-top:0">${esc(when(p))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(p.text)}</p>
+    ${p.replies.map(a=>`<div style="margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--brand-soft)"><p class="hint" style="margin-top:0">老師的回覆・${esc(when(a))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(a.text)}</p></div>`).join('')}
+  </div>`).join(''):'';
+}
 async function pokeMine(){
   const box=$('pokeMine');if(!box)return;
-  const when=x=>`${Number(x.day.slice(5,7))}/${Number(x.day.slice(8,10))} ${x.time}`;
+  const prev=S.pokeData?JSON.stringify(S.pokeData):'';
+  if(S.pokeData)pokeMinePaint(box,S.pokeData);
   try{
     const r=await api('pokeMine');if($('pokeMine')!==box)return;
-    const answer=r.pokes.flatMap(p=>p.replies).sort((a,b)=>(a.day+a.time<b.day+b.time?1:-1))[0],hint=$('pokeOpen')?.querySelector('.hint');
-    if(answer&&hint)hint.textContent=`${Number(answer.day.slice(5,7))}/${Number(answer.day.slice(8,10))} 有回覆`;
-    box.innerHTML=r.pokes.length?`<h3 style="margin:16px 0 4px;font-size:15px">我戳過的訊息</h3><p class="hint" style="margin:0 0 8px">老師的回覆會出現在這裡，只有你看得到。</p>`+r.pokes.map(p=>`<div class="card">
-      <p class="hint" style="margin-top:0">${esc(when(p))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(p.text)}</p>
-      ${p.replies.map(a=>`<div style="margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--brand-soft)"><p class="hint" style="margin-top:0">老師的回覆・${esc(when(a))}</p><p style="margin:4px 0 0;overflow-wrap:anywhere">${esc(a.text)}</p></div>`).join('')}
-    </div>`).join(''):'';
-  }catch(error){if($('pokeMine')===box)box.innerHTML='';}
+    S.pokeData=r;if(!prev||JSON.stringify(r)!==prev)pokeMinePaint(box,r);
+  }catch(error){if($('pokeMine')===box&&!prev)box.innerHTML='';}
+}
+function luckyMinePaint(box,v){
+  if(!v.on){box.innerHTML='';return;}
+  let head,line;
+  if(!v.today){head='下次上課開始累積';line='上課那天會替你訂一個今日目標。';}
+  else if(v.trial&&v.trial.won){head='你在試玩中中過了 🎉';line=`今天是試玩（第 ${v.trial.round} / ${v.trial.max} 輪），後面幾輪讓給其他同學；試玩不算正式紀錄。`;}
+  else if(v.trial&&v.won){head=`試玩的 ${v.trial.max} 輪都開出囉`;line='謝謝大家一起試玩！下次上課就是正式的幸運號碼。';}
+  else if(v.mine){head='你是今天的幸運兒 🎉';line='恭喜！接下來兩次上課先休息，讓其他同學也有機會。';}
+  else if(v.resting){head='這次先休息';line='你最近中過幸運兒，這次上課先休息；一樣可以發言，下次再來！';}
+  else if(v.won){head=v.set>1?`這次的 ${v.set} 位幸運兒都開出囉`:'今天的幸運兒已經開出囉';line=`你今天留言 ${v.done} 則${v.reached?'，有達成目標，很棒！':''}。下次上課再來！`;}
+  else if(v.reached){head='已達成今天的目標 ✓';line=(v.trial?`試玩第 ${v.trial.round} / ${v.trial.max} 輪：`:'')+(v.set>1?`這次會開出 ${v.set} 位幸運兒，已開出 ${v.wins} 位。`:'')+(v.passing?'獎項順延中！你的下一則留言就有機會接住。':'你已經有資格了，繼續留言，下一則可能就是開獎的那一則！');}
+  else{
+    const why=v.fresh?'你還沒有上課的發言紀錄，先用 60 字暖身。':'字數目標依你最近幾次上課的發言量訂（平常的 1.2 倍）。';
+    const min=v.min?`今天一則至少 ${v.min} 字（${v.unit?`你平常一則約 ${v.unit} 字`:'你還沒有上課的發言紀錄，先用 10 字'}），重複的話只算一次、收回的不算。`:'';
+    if(!v.inClass&&!v.counted&&!v.trial){head=`今日字數目標 ${v.target} 字`;line='上課開始後，你的留言才會開始累積。'+why+min;}
+    else{head=luckyNext(v);line=(v.trial?`今天是試玩（第 ${v.trial.round} / ${v.trial.max} 輪），不算正式紀錄。`:'')+(v.again>1?'老師重新開始了，你的留言從那時起重新累積。':'')+(v.set>1?`這次會開出 ${v.set} 位幸運兒，已開出 ${v.wins} 位。`:'')+why+min;}
+  }
+  const pct=v.today?Math.min(100,Math.round(v.done/v.goal*100)):0;
+  const live=v.today&&!v.won&&!v.resting&&!(v.trial&&v.trial.won);
+  const tiers=v.target?`<div class="luckytiers" aria-label="字數越多，需要的則數越少">${[[2,`達標 ${v.target} 字`],[3,`一半 ${v.half} 字`],[4,'更少']].map(([n,t])=>`<span class="${v.goal===n?'on':''}"><small>${t}</small><b>${n} 則</b></span>`).join('')}</div>`:'';
+  box.innerHTML=`<div class="card luckycard">
+    <div class="rowline"><b>🍀 幸運號碼・${esc(head)}</b></div>
+    ${live?`<div class="luckybar"><div style="width:${pct}%"></div></div>
+    <div class="meta"><span>今天 ${v.done} / ${v.goal} 則・合計 ${v.chars||0} 字</span><span>全班已累積 ${v.counted} 則</span></div>${tiers}`:''}
+    <p class="hint" style="margin:8px 0 0">${esc(line)}</p>
+    <details class="more"><summary>怎麼玩${ic('chev','i chev')}</summary><p class="hint">${esc(LUCKY_RULES.slice(LUCKY_RULES.indexOf('\n')+1))}</p></details></div>`;
 }
 async function luckyMine(){
   const box=$('luckyMine');if(!box)return;
+  const prev=S.luckyMineData?JSON.stringify(S.luckyMineData):'';
+  if(S.luckyMineData)luckyMinePaint(box,S.luckyMineData);
   try{
     const v=await api('luckyMine');if($('luckyMine')!==box)return;
-    if(!v.on){box.innerHTML='';return;}
-    let head,line;
-    if(!v.today){head='下次上課開始累積';line='上課那天會替你訂一個今日目標。';}
-    else if(v.trial&&v.trial.won){head='你在試玩中中過了 🎉';line=`今天是試玩（第 ${v.trial.round} / ${v.trial.max} 輪），後面幾輪讓給其他同學；試玩不算正式紀錄。`;}
-    else if(v.trial&&v.won){head=`試玩的 ${v.trial.max} 輪都開出囉`;line='謝謝大家一起試玩！下次上課就是正式的幸運號碼。';}
-    else if(v.mine){head='你是今天的幸運兒 🎉';line='恭喜！接下來兩次上課先休息，讓其他同學也有機會。';}
-    else if(v.resting){head='這次先休息';line='你最近中過幸運兒，這次上課先休息；一樣可以發言，下次再來！';}
-    else if(v.won){head=v.set>1?`這次的 ${v.set} 位幸運兒都開出囉`:'今天的幸運兒已經開出囉';line=`你今天留言 ${v.done} 則${v.reached?'，有達成目標，很棒！':''}。下次上課再來！`;}
-    else if(v.reached){head='已達成今天的目標 ✓';line=(v.trial?`試玩第 ${v.trial.round} / ${v.trial.max} 輪：`:'')+(v.set>1?`這次會開出 ${v.set} 位幸運兒，已開出 ${v.wins} 位。`:'')+(v.passing?'獎項順延中！你的下一則留言就有機會接住。':'你已經有資格了，繼續留言，下一則可能就是開獎的那一則！');}
-    else{
-      const why=v.fresh?'你還沒有上課的發言紀錄，先用 60 字暖身。':'字數目標依你最近幾次上課的發言量訂（平常的 1.2 倍）。';
-      const min=v.min?`今天一則至少 ${v.min} 字（${v.unit?`你平常一則約 ${v.unit} 字`:'你還沒有上課的發言紀錄，先用 10 字'}），重複的話只算一次、收回的不算。`:'';
-      if(!v.inClass&&!v.counted&&!v.trial){head=`今日字數目標 ${v.target} 字`;line='上課開始後，你的留言才會開始累積。'+why+min;}
-      else{head=luckyNext(v);line=(v.trial?`今天是試玩（第 ${v.trial.round} / ${v.trial.max} 輪），不算正式紀錄。`:'')+(v.again>1?'老師重新開始了，你的留言從那時起重新累積。':'')+(v.set>1?`這次會開出 ${v.set} 位幸運兒，已開出 ${v.wins} 位。`:'')+why+min;}
-    }
-    const pct=v.today?Math.min(100,Math.round(v.done/v.goal*100)):0;
-    const live=v.today&&!v.won&&!v.resting&&!(v.trial&&v.trial.won);
-    const tiers=v.target?`<div class="luckytiers" aria-label="字數越多，需要的則數越少">${[[2,`達標 ${v.target} 字`],[3,`一半 ${v.half} 字`],[4,'更少']].map(([n,t])=>`<span class="${v.goal===n?'on':''}"><small>${t}</small><b>${n} 則</b></span>`).join('')}</div>`:'';
-    box.innerHTML=`<div class="card luckycard">
-      <div class="rowline"><b>🍀 幸運號碼・${esc(head)}</b></div>
-      ${live?`<div class="luckybar"><div style="width:${pct}%"></div></div>
-      <div class="meta"><span>今天 ${v.done} / ${v.goal} 則・合計 ${v.chars||0} 字</span><span>全班已累積 ${v.counted} 則</span></div>${tiers}`:''}
-      <p class="hint" style="margin:8px 0 0">${esc(line)}</p>
-      <details class="more"><summary>怎麼玩${ic('chev','i chev')}</summary><p class="hint">${esc(LUCKY_RULES.slice(LUCKY_RULES.indexOf('\n')+1))}</p></details></div>`;
+    S.luckyMineData=v;if(!prev||JSON.stringify(v)!==prev)luckyMinePaint(box,v);
   }catch(error){
-    if($('luckyMine')!==box||error.code==='bad_request')return;
+    if($('luckyMine')!==box)return;
+    if(error.code==='bad_request'){S.luckyMineData=null;box.innerHTML='';return;}
+    if(prev)return;
     box.innerHTML='<div class="card"><b>🍀 幸運號碼</b><p class="hint">暫時讀不到你今天的目標。</p><button type="button" class="btn" style="margin-top:12px" data-retry="lucky">再試一次</button></div>';
   }
 }
+function statsPaint(box,me){
+  const pr=me.praise||{teacher:0,peers:0,givers:0,left:null};
+  box.innerHTML=`<div class="tiles four"><div class="tile"><div class="k">訊息</div><div class="v">${me.messages} <small>則</small></div></div>
+    <div class="tile"><div class="k">檔案</div><div class="v">${me.files} <small>個</small></div></div>
+    <div class="tile"><div class="k">🌟 老師</div><div class="v">${pr.teacher} <small>次</small></div></div>
+    <div class="tile"><div class="k">🌟 同學</div><div class="v">${pr.peers} <small>次</small></div></div></div>
+    <p class="hint">${me.last?`最後一次被備份：${when(me.last)}。這裡看得到，就代表老師那邊也有紀錄。`:'還沒有紀錄。'}</p>
+    <details class="more"><summary>🌟 怎麼推薦別人的發言${pr.left==null?'':`（今天還能推薦 ${pr.left} 則）`}${ic('chev','i chev')}</summary><p class="hint">${PRAISE_HOW}${pr.givers?`\n推薦過你的同學有 ${pr.givers} 位。`:''}</p></details>`;
+}
 async function stats(){
-  const box=$('stats');box.innerHTML='<div class="sk" style="height:76px"></div>';
+  const box=$('stats');if(!box)return;
+  const prev=S.meData?JSON.stringify(S.meData):'';
+  if(S.meData)statsPaint(box,S.meData);else box.innerHTML='<div class="sk" style="height:76px"></div>';
   try{
-    const me=await api('me');if(!$('stats'))return;
-    const pr=me.praise||{teacher:0,peers:0,givers:0,left:null};
-    box.innerHTML=`<div class="tiles four"><div class="tile"><div class="k">訊息</div><div class="v">${me.messages} <small>則</small></div></div>
-      <div class="tile"><div class="k">檔案</div><div class="v">${me.files} <small>個</small></div></div>
-      <div class="tile"><div class="k">🌟 老師</div><div class="v">${pr.teacher} <small>次</small></div></div>
-      <div class="tile"><div class="k">🌟 同學</div><div class="v">${pr.peers} <small>次</small></div></div></div>
-      <p class="hint">${me.last?`最後一次被備份：${when(me.last)}。這裡看得到，就代表老師那邊也有紀錄。`:'還沒有紀錄。'}</p>
-      <details class="more"><summary>🌟 怎麼推薦別人的發言${pr.left==null?'':`（今天還能推薦 ${pr.left} 則）`}${ic('chev','i chev')}</summary><p class="hint">${PRAISE_HOW}${pr.givers?`\n推薦過你的同學有 ${pr.givers} 位。`:''}</p></details>`;
-  }catch(error){box.innerHTML=problem(error,'view');}
+    const me=await api('me');if($('stats')!==box)return;
+    S.meData=me;if(!prev||JSON.stringify(me)!==prev)statsPaint(box,me);
+  }catch(error){if($('stats')===box&&!prev)box.innerHTML=problem(error,'view');}
 }
 // Monday-to-Sunday weeks, on Taipei days.
 function range(){
@@ -1466,9 +1556,9 @@ function range(){
   return [S.from||taipei(-6),S.to||today];
 }
 async function fillHand(from,to){
-  const box=$('hand'),mine=++seq;skeleton(box,[76,56,56]);
-  try{
-    const r=await api('handin',{from,to});if(mine!==seq)return;box.removeAttribute('aria-busy');
+  const box=$('hand'),mine=++seq,key=from+'|'+to,cached=S.handCache.get(key);
+  const paint=r=>{
+    box.removeAttribute('aria-busy');
     box.innerHTML=`<div class="tiles"><div class="tile"><div class="k">已上傳</div><div class="v">${r.done.length} <small>人</small></div></div>
         <div class="tile"><div class="k">尚未上傳</div><div class="v">${r.missing.length} <small>人</small></div></div></div>
       <h2>尚未上傳</h2>${r.missing.length?`<ul class="list">${r.missing.map(p=>`<li><div class="grow"><b>${esc(p.who)}</b></div><span class="tag no">${ic('x')}未交</span></li>`).join('')}</ul>`
@@ -1476,7 +1566,13 @@ async function fillHand(from,to){
       <h2>已上傳</h2>${r.done.length?`<ul class="list">${r.done.map(p=>`<li><div class="grow"><b>${esc(p.who)}</b><div class="meta"><span>${esc(p.file)}</span><span class="num">${dayLabel(p.day)} ${p.time}</span></div></div><span class="tag ok">${ic('ok')}已交</span></li>`).join('')}</ul>`
         :empty('這段期間還沒有人上傳檔案。')}
       <p class="hint">以「這段期間有沒有上傳任何檔案、圖片或影音」判斷，不檢查內容；只列出這學期（W1 之後）在群組發言過的人。</p>`;
-  }catch(error){if(mine!==seq)return;box.removeAttribute('aria-busy');box.innerHTML=problem(error,'view');}
+  };
+  if(cached)paint(cached);else skeleton(box,[76,56,56]);
+  try{
+    const r=await api('handin',{from,to});if(mine!==seq)return;
+    S.handCache.set(key,r);
+    if(!cached||JSON.stringify(r)!==JSON.stringify(cached))paint(r);
+  }catch(error){if(mine!==seq)return;box.removeAttribute('aria-busy');if(!cached)box.innerHTML=problem(error,'view');}
 }
 
 // ---------- dialog ----------
@@ -1518,7 +1614,7 @@ async function castDialog(){
 // ---------- events ----------
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;S.summaryView='';S.day='';S.select=false;S.picked.clear();render();main.focus({preventScroll:true});});
 let deb;
-main.addEventListener('input',e=>{if(e.target.id!=='q')return;S.q=e.target.value;clearTimeout(deb);deb=setTimeout(()=>{if(S.tab==='log')fillList($('list'),logParams(),LOG_EMPTY);},500);});
+main.addEventListener('input',e=>{if(e.target.id!=='q')return;S.q=e.target.value;clearTimeout(deb);const go=()=>{if(S.tab==='log')fillList($('list'),logParams(),LOG_EMPTY);};if(!S.q||S.logCache.has(JSON.stringify(logParams())))go();else deb=setTimeout(go,220);});
 main.addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.pick){
@@ -1580,38 +1676,47 @@ main.addEventListener('click',async e=>{
   }
   if('notesswitch' in d){
     const on=d.notesswitch==='on';
-    busy(t,async()=>{try{notesPaint(await api('notesSwitch',{on}));toast(on?'已打開歷程補充，半小時內開始整理':'已關掉歷程補充，同學看不到補充了');}catch(error){toast(error.message,'alert');}});
+    busy(t,async()=>{try{notesPaint(await api('notesSwitch',{on}));dropLogCache();toast(on?'已打開歷程補充，半小時內開始整理':'已關掉歷程補充，同學看不到補充了');}catch(error){toast(error.message,'alert');}});
     return;
   }
   if('notehide' in d){
     const hide=d.off!=='1',key=d.notehide;
-    t.disabled=true;
+    const apply=flag=>{
+      document.querySelectorAll?.(`[data-note="${key}"]`).forEach(li=>{
+        li.classList.toggle('off',flag);
+        const old=li.querySelector('.note-off');if(old)old.remove();
+        const b=li.querySelector('.note-hide');if(!b)return;
+        if(flag)b.insertAdjacentHTML('beforebegin','<span class="note-off">已隱藏，同學看不到</span>');
+        b.dataset.off=flag?'1':'0';b.textContent=flag?'恢復':'隱藏';b.setAttribute('aria-label',(flag?'恢復':'隱藏')+'這則補充');
+      });
+    };
+    t.disabled=true;apply(hide);
     try{
       await api('noteHide',{key,hide});
       // The same link can be under several messages: every copy changes.
-      document.querySelectorAll(`[data-note="${key}"]`).forEach(li=>{
-        li.classList.toggle('off',hide);
-        const old=li.querySelector('.note-off');if(old)old.remove();
-        const b=li.querySelector('.note-hide');if(!b)return;
-        if(hide)b.insertAdjacentHTML('beforebegin','<span class="note-off">已隱藏，同學看不到</span>');
-        b.dataset.off=hide?'1':'0';b.textContent=hide?'恢復':'隱藏';b.setAttribute('aria-label',(hide?'恢復':'隱藏')+'這則補充');
-      });
+      apply(hide);dropLogCache();
       toast(hide?'已隱藏，同學看不到這則補充':'已恢復，同學看得到這則補充');
-    }catch(error){toast(error.message,'alert');}
+    }catch(error){apply(!hide);toast(error.message,'alert');}
     finally{t.disabled=false;}
     return;
   }
   if('star' in d){
     // Pressed again: takes one's own 🌟 back (a praise made by reply is taken back in LINE).
-    const undo=t.classList.contains('on');
+    const undo=t.classList.contains('on'),prevText=t.textContent,prevLabel=t.getAttribute?.('aria-label')||'',prevCount=parseInt(String(prevText).replace(/\D+/g,''),10)||0;
+    const optStar=Math.max(0,prevCount+(undo?-1:1));
     t.disabled=true;
+    t.classList.toggle('on',!undo);t.setAttribute('aria-pressed',String(!undo));t.textContent='🌟'+(optStar?' '+optStar:'');
     try{
       const r=await api('praise',{row:Number(d.star),on:!undo});
       t.classList.toggle('on',r.starred);t.setAttribute('aria-pressed',String(r.starred));t.textContent='🌟'+(r.star?' '+r.star:'');
       t.setAttribute('aria-label',(r.starred?'已推薦（再按一次取消）':'推薦')+'這則留言'+(r.star?`，共 ${r.star} 個推薦`:''));
+      dropLogCache();S.meData=null;S.praiseStats=null;
       const left=r.left==null?'':r.left?`，今天還能推薦 ${r.left} 則`:'，今天的 3 次推薦用完了';
       toast(r.starred?(r.left==null?'已推薦這則留言':'已推薦'+left)+'（按錯可以再按一次取消）':'已取消推薦'+left);
-    }catch(error){toast(error.message,'alert');}
+    }catch(error){
+      t.classList.toggle('on',undo);t.setAttribute('aria-pressed',String(undo));t.textContent=prevText;if(prevLabel)t.setAttribute('aria-label',prevLabel);
+      toast(error.message,'alert');
+    }
     finally{t.disabled=false;}
     return;
   }
@@ -1636,7 +1741,7 @@ main.addEventListener('click',async e=>{
   if('meetnew' in d){meetCreate(t);return;}
   if('meetedit' in d){S.meetEdit=true;meetRepaint();$('meetUrl').focus();return;}
   if('meetcancel' in d){S.meetEdit=false;meetRepaint();return;}
-  if('meetremove' in d){busy(t,async()=>{try{await api('meetSave',{url:''});S.meet='';S.meetEdit=false;meetRepaint();toast('已移除會議連結');}catch(error){toast(error.message,'alert');}});return;}
+  if('meetremove' in d){busy(t,async()=>{try{await api('meetSave',{url:''});S.meet='';if(S.overviewData)S.overviewData={...S.overviewData,meet:''};S.meetEdit=false;meetRepaint();toast('已移除會議連結');}catch(error){toast(error.message,'alert');}});return;}
   if('kind' in d){S.kind=d.kind;render();}
   else if('fkind' in d){S.fileKind=d.fkind;render();}
   else if('range' in d){S.range=d.range;render();}
@@ -1644,7 +1749,7 @@ main.addEventListener('click',async e=>{
   else if('select' in d){S.select=!S.select;S.picked.clear();render();}
   else if('person' in d){S.person={id:+d.person,name:d.name};S.kind='all';S.q='';S.tab='log';render();}
   else if('cast' in d){castDialog();}
-  else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
+  else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;dropLogCache();S.summaryData=null;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
   else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else if(d.retry==='courses')loadCourses();else if(d.retry==='lucky')luckyMine();else d.retry==='boot'?boot():render();}
   else if('more' in d){
     const box=$('list'),params={...JSON.parse(box.dataset.params),offset:+d.more},label=t.innerHTML;
@@ -1664,7 +1769,7 @@ main.addEventListener('submit',e=>{
   if(form.id==='meetForm'){
     const v=$('meetUrl').value.trim();
     if(!v)return fail('meetErr','meetUrl','請貼上 Google Meet 的會議連結。');
-    busy(btn,async()=>{try{const r=await api('meetSave',{url:v});S.meet=r.meet;S.meetEdit=false;meetRepaint();toast('已儲存會議連結');}
+    busy(btn,async()=>{try{const r=await api('meetSave',{url:v});S.meet=r.meet;if(S.overviewData)S.overviewData={...S.overviewData,meet:r.meet};S.meetEdit=false;meetRepaint();toast('已儲存會議連結');}
       catch(error){fail('meetErr','meetUrl',error.message);}});
     return;
   }
@@ -1689,7 +1794,7 @@ main.addEventListener('submit',e=>{
     return busy(btn,async()=>{
       try{
         const r=await api('scheduleSave',schedule);if($('scheduleForm')!==form)return;
-        updateBreaks(r.schedule);S.meet=r.meet;
+        updateBreaks(r.schedule);S.meet=r.meet;if(S.overviewData)S.overviewData={...S.overviewData,meet:r.meet};
         $('scheduleSuggestion').hidden=true;
         status.textContent=r.created?'已儲存，並建立這門課固定的會議連結':'已儲存';
         status.hidden=false;
@@ -1702,7 +1807,7 @@ main.addEventListener('submit',e=>{
   if(form.id==='nickForm'){
     const v=$('nick').value.trim();
     if(v.length<2)return fail('nickErr','nick','暱稱至少要兩個字。');
-    busy(btn,async()=>{try{const r=await api('nickname',{name:v});S.info.nickname=r.nickname;header();clear('nickErr','nick');foldHint('nickFold',r.nickname);foldHint('set-mine',`我在這堂課叫「${r.nickname}」`);toast('暱稱已改為「'+r.nickname+'」'+(r.records?'，之前的 '+r.records+' 則紀錄也一併更新':''));}
+    busy(btn,async()=>{try{const r=await api('nickname',{name:v});S.info.nickname=r.nickname;dropLogCache();header();clear('nickErr','nick');foldHint('nickFold',r.nickname);foldHint('set-mine',`我在這堂課叫「${r.nickname}」`);toast('暱稱已改為「'+r.nickname+'」'+(r.records?'，之前的 '+r.records+' 則紀錄也一併更新':''));}
       catch(error){fail('nickErr','nick',error.message);}});
   }else if(form.id==='pokeForm'){
     const v=$('poke').value.trim();
@@ -1718,7 +1823,7 @@ main.addEventListener('submit',e=>{
     if(change.name!==undefined&&name.length<2)return fail('gnameErr','gname','群組名稱至少要兩個字。');
     busy(btn,async()=>{try{const r=await api('saveSettings',change);
         if(r.name!==undefined){S.info.course=r.name;$('gname').value=r.name;}if(r.forward!==undefined)S.info.forward=r.forward;
-        if(r.week1!==undefined){S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;}
+        if(r.week1!==undefined){S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;dropLogCache();S.summaryData=null;}
         S.courses=null;foldHint('courseFold','目前：'+S.info.course);header();clear('gnameErr','gname');toast('設定已儲存');if(r.week1!==undefined)render();}
       catch(error){fail('gnameErr','gname',error.message);}});
   }
@@ -1727,7 +1832,14 @@ main.addEventListener('submit',e=>{
 $('viewAs').addEventListener('click',()=>previewTo(!S.preview));
 
 // ---------- start ----------
-function loadSdk(){return new Promise((ok,fail)=>{const s=document.createElement('script');s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';s.onload=ok;s.onerror=()=>fail(Object.assign(new Error('LINE 元件載入失敗，請檢查網路。'),{code:'network'}));document.head.append(s);});}
+let sdkReady=null;
+function loadSdk(){
+  if(window.liff)return Promise.resolve();
+  if(sdkReady)return sdkReady;
+  sdkReady=new Promise((ok,fail)=>{const s=document.createElement('script');s.async=true;s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';s.onload=ok;s.onerror=()=>{sdkReady=null;fail(Object.assign(new Error('LINE 元件載入失敗，請檢查網路。'),{code:'network'}));};document.head.append(s);});
+  return sdkReady;
+}
+if(!DEMO&&!window.liff&&document.head?.append)loadSdk().catch(()=>{});
 async function boot(tab){
   $('demo').hidden=!DEMO;skeleton();
   try{
@@ -1768,14 +1880,14 @@ async function boot(tab){
   }
 }
 </script>
-<script src="roll.js?v=13fae98d01"></script>
-<script src="wish.js?v=1fed71ea1c"></script>
-<script src="news.js?v=63bbf035b6"></script>
-<script src="seed.js?v=b4b8da48dd"></script>
-<script src="term.js?v=f398ef16c9"></script>
-<script src="mail.js?v=a1445dd57f"></script>
-<script src="hand.js?v=c9ad042052"></script>
-<script src="members.js?v=1d8889cf09"></script>
+<script src="roll.js?v=dfd7c51c2a"></script>
+<script src="wish.js?v=5bb70255b8"></script>
+<script src="news.js?v=f1cecb6876"></script>
+<script src="seed.js?v=2e0a6772e6"></script>
+<script src="term.js?v=04068d43b1"></script>
+<script src="mail.js?v=661e90be0b"></script>
+<script src="hand.js?v=9d4d8d5272"></script>
+<script src="members.js?v=ccd7c84c0a"></script>
 <script>boot();</script>
 </body>
 </html>

@@ -23,15 +23,21 @@ const hwEntry=()=>{if(!S.info.hw)return '';const n=(S.info.hw.todo||[]).length;
 const hwTeacherEntry=()=>S.info.hw?entry({icon:'📤',tone:'hand',title:'作業繳交',hint:S.info.hw.open?`${S.info.hw.open} 份收件中`:'出作業、看誰交了',attrs:'id="hwHome" data-goto="hand"'}):'';
 const hwTotal=h=>h.count||{done:h.done.length,all:h.done.length+h.missing.length};
 const hwProgress=h=>{const n=hwTotal(h);return `已交 ${n.done}／${n.all}`;};
-async function hwTeacherLoad(){
+function hwTeacherApply(hw){
+  const row=$('hwHome'),hint=row?.querySelector?.('.hint');if(!hint)return;
+  const open=hw.filter(h=>h.takes),late=open.filter(h=>h.over&&h.missing.length&&(Date.parse(today)-Date.parse(h.due.day))/864e5<=14),next=open.filter(h=>!h.over).at(-1);
+  if(late.length)hint.textContent=late.length>1?`${late.length} 份截止了還沒收齊`:`「${late[0].title}」截止了，還有 ${late[0].missing.length} 人沒交`;
+  else if(next)hint.textContent=`「${next.title}」${hwProgress(next)}，${todoDay(next.due.day)}截止`;
+  row.classList.toggle('is-due',!!late.length);homeDue();
+}
+async function hwTeacherLoad(req){
   const row=$('hwHome'),hint=row?.querySelector?.('.hint');if(!hint||!S.info.hw?.open)return;
+  if(H.list)hwTeacherApply(H.list);
   try{
-    const r=await api('hwList');if($('hwHome')!==row)return;
-    const open=r.hw.filter(h=>h.takes),late=open.filter(h=>h.over&&h.missing.length&&(Date.parse(today)-Date.parse(h.due.day))/864e5<=14),next=open.filter(h=>!h.over).at(-1);
-    if(late.length)hint.textContent=late.length>1?`${late.length} 份截止了還沒收齊`:`「${late[0].title}」截止了，還有 ${late[0].missing.length} 人沒交`;
-    else if(next)hint.textContent=`「${next.title}」${hwProgress(next)}，${todoDay(next.due.day)}截止`;
-    row.classList.toggle('is-due',!!late.length);homeDue();
-  }catch(error){if($('hwHome')===row)hint.textContent='暫時讀不到誰交了，點進去再試';}
+    const r=await (req||api('hwList'));if($('hwHome')!==row)return;
+    H.list=r.hw;H.mb=r.mb||H.mb;H.max=r.max||H.max;
+    hwTeacherApply(r.hw);
+  }catch(error){if($('hwHome')===row&&!H.list)hint.textContent='暫時讀不到誰交了，點進去再試';}
 }
 // After handing in or taking back, the strip follows without asking the server again.
 function hwCount(){S.info.hw={todo:H.list.filter(h=>h.takes&&!h.done&&(!h.over||(Date.parse(today)-Date.parse(h.due.day))/864e5<=14)).map(h=>({id:h.id,title:h.title,due:h.due,over:h.over})).reverse()};hwNotice();}
@@ -39,11 +45,13 @@ function hwCount(){S.info.hw={todo:H.list.filter(h=>h.takes&&!h.done&&(!h.over||
 const handBefore=VIEW.hand;
 VIEW.hand=async function(){
   if(!S.info.hw)return handBefore();
-  const mine=++seq,t=asTeacher();skeleton(main,[48,96,96]);
+  const mine=++seq,t=asTeacher(),prev=H.list?JSON.stringify(H.list):'';
+  if(H.list)hwPaint();else skeleton(main,[48,96,96]);
   try{
     const r=await api('hwList');if(mine!==seq||S.tab!=='hand')return;
-    H.list=r.hw;H.mb=r.mb||H.mb;H.max=r.max||H.max;if(!t)hwCount();hwPaint();
-  }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');main.innerHTML=problem(error,'view');}
+    H.list=r.hw;H.mb=r.mb||H.mb;H.max=r.max||H.max;if(!t)hwCount();
+    if(!prev||JSON.stringify(r.hw)!==prev)hwPaint();
+  }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');if(!prev)main.innerHTML=problem(error,'view');}
 };
 function hwPaint(){if(S.tab!=='hand')return;main.removeAttribute('aria-busy');if(!asTeacher())return hwStudent();H.open&&hwGet(H.open)?hwDetail(hwGet(H.open)):hwTeacher();}
 

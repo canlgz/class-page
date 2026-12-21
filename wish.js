@@ -33,11 +33,12 @@ VIEW.wish=async function(){
     main.innerHTML=`<section class="card wish-dev" aria-labelledby="wishDevTitle"><div class="wish-apple" aria-hidden="true">🌱</div><h2 id="wishDevTitle">許願樹開發中</h2><p>老師還在準備這個功能，開放後就能來許願囉！</p>${wishBack()}</section>`;
     return;
   }
-  skeleton(main,[64,360]);
+  const hasCache=!!W.state;
+  if(hasCache){main.removeAttribute('aria-busy');wishPaint();}else skeleton(main,[64,360]);
   const key=wishSeenKey()+'.'+asTeacher();
   if(!W.visit||W.visit.key!==key)W.visit={key,seen:wishSeen()};
   try{const state=await api('wishTree',{wishSeen:W.visit.seen});if(mine!==seq||S.tab!=='wish')return;wishTake(state,false);wishMarkSeen();}
-  catch(error){if(mine!==seq||S.tab!=='wish')return;main.removeAttribute('aria-busy');main.innerHTML=wishBack()+problem(error,'view');}
+  catch(error){if(mine!==seq||S.tab!=='wish')return;main.removeAttribute('aria-busy');if(!hasCache)main.innerHTML=wishBack()+problem(error,'view');}
 };
 function wishBack(){return `<button type="button" class="btn" data-wish-back aria-label="返回${asTeacher()?'總覽':'我的'}">← 返回${asTeacher()?'總覽':'我的'}</button>`;}
 const wishDay=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}`;

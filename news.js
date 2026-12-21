@@ -1,6 +1,6 @@
 // Weekly reading. Keep edits by course and candidate, independent of the polling cycle.
 var NEWS_TYPES={video:['🎬','影片'],paper:['📖','期刊論文'],event:['🎤','研討會'],report:['📊','報告'],industry:['🏭','產業'],news:['📰','新聞']};
-var newsVisit,newsEdits=new Map(),newsDemo=new Map();
+var newsVisit,newsEdits=new Map(),newsDemo=new Map(),newsCache=new Map();
 function newsEntry(){
   var info=S.info.news;
   if(!info)return '';
@@ -16,14 +16,11 @@ function newsButton(action,label,id='',primary=false,disabled=false){
   return `<button type="button" class="btn${primary?' primary':''}" data-news="${esc(action)}" data-id="${esc(id)}" ${disabled?'disabled':''}>${esc(label)}</button>`;
 }
 VIEW.news=async function(){
-  var key=(DEMO?'demo.'+demo.course:auth.course),teacher=asTeacher();
+  var key=(DEMO?'demo.'+demo.course:auth.course),teacher=asTeacher(),cacheKey=key+'.'+teacher;
   if(!newsEdits.has(key))newsEdits.set(key,{edits:new Map(),ids:[]});
   var v=newsVisit={seq:++seq,teacher,info:S.info,draft:newsEdits.get(key),revision:0};
   var back=newsButton('back',teacher?'← 返回總覽':'← 返回我的');
-  skeleton(main,[70,260]);
-  try{
-    var [list,manage]=await Promise.all([api('newsList'),teacher?api('newsManage'):null]);
-    if(!newsCurrent(v))return;
+  var paintShell=(list,manage)=>{
     main.removeAttribute('aria-busy');
     main.innerHTML=`<div class="news">${subhead(back,'🌏 每週新知')}
       ${DEMO?'<p class="hint">示範資料，連結不會開啟外部網站。</p>':''}
@@ -35,9 +32,26 @@ VIEW.news=async function(){
       newsSettings(v,false);
       $('newsAdd').innerHTML=newsButton('add','＋ 自己貼一個網址');
     }
+  };
+  var cached=newsCache.get(cacheKey);
+  if(cached&&cached.info===S.info)paintShell(cached.list,cached.manage);
+  else{cached=null;skeleton(main,[70,260]);}
+  try{
+    var [list,manage]=await Promise.all([api('newsList'),teacher?api('newsManage'):null]);
+    if(!newsCurrent(v))return;
+    newsCache.set(cacheKey,{info:S.info,list,manage});
+    if(!cached)paintShell(list,manage);
+    else{
+      if(JSON.stringify(list)!==JSON.stringify(cached.list))newsListPaint(v,list);
+      if(teacher&&JSON.stringify(manage)!==JSON.stringify(cached.manage)){
+        var editingSettings=!!$('newsTopic');
+        newsTake(v,manage);
+        if(!editingSettings)newsSettings(v,false);
+      }
+    }
   }catch(error){
     if(!newsCurrent(v))return;
-    main.removeAttribute('aria-busy');main.innerHTML=back+problem(error,'view');
+    main.removeAttribute('aria-busy');if(!cached)main.innerHTML=back+problem(error,'view');
   }
 };
 function newsUrl(url){
@@ -69,7 +83,7 @@ function newsCard(x,mode,lead=false){
   var index=review?newsVisit.draft.ids.indexOf(x.id):-1;
   var image=newsUrl(x.image)||(DEMO&&/^data:image\/svg\+xml,/.test(x.image));
   var label=kind==='video'?'看影片':kind==='event'?'看活動':'看原文';
-  var art=`<span aria-hidden="true">${type[0]}</span>${image?`<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(x.image)}">`:''}
+  var art=`<span aria-hidden="true">${type[0]}</span>${image?`<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="${esc(x.image)}">`:''}
     <span class="sr">${label}，${esc(x.title)}</span>`;
   var cls='news-cover news-'+kind,cover=newsAnchor(x.url,art,cls)||`<div class="${cls}">${art}</div>`;
   var date=/^\d{4}-\d{2}(?:-\d{2})?$/.test(x.day)?newsDate(x.day)+(x.dayBy==='online'?' 上線':''):kind==='event'?'':'日期未標示';
@@ -290,8 +304,12 @@ async function newsSave(v,action,body){
     if(result.message)toast(result.message);
     if(action==='newsSearch'&&result.job){newsTake(v,{...v.data,...result});return;}
     var refresh=['newsPublish','newsPending','newsRemove'].includes(action);
+    if(refresh&&typeof dropLogCache==='function')dropLogCache();
     var [data,list,info]=await Promise.all([api('newsManage'),refresh?api('newsList'):null,refresh?api('init'):null]);
     if(!newsCurrent(v))return;
+    var cacheKey=(DEMO?'demo.'+demo.course:auth.course)+'.'+v.teacher;
+    if(list)newsCache.set(cacheKey,{info:v.info,list,manage:data});
+    else if(newsCache.has(cacheKey))newsCache.get(cacheKey).manage=data;
     if(info)v.info.news=info.news;
     if(list)newsListPaint(v,list);
     newsTake(v,data);

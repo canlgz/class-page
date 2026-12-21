@@ -50,7 +50,7 @@ function seedConfirm({title,body,yes,action,send,done}){
 
 // ---- the class's switch in 設定 ----
 function seedSwitchPaint(v){
-  const box=$('seedSettings');if(!box)return;
+  const box=$('seedSettings');if(!box)return;S.seedStatus=v;
   box.innerHTML=`<h3>🌰 留給學弟妹</h3><div class="card">
     <div class="rowline"><span class="tag ${v.on?'ok':''}">${v.on?'開放中':'關閉'}</span><span class="grow"></span>
       <button type="button" class="btn${v.on?'':' primary'}" data-seed-switch="${v.on?'off':'on'}">${v.on?'關閉':'開放同學留種子'}</button></div>
@@ -58,9 +58,15 @@ function seedSwitchPaint(v){
 }
 async function loadSeedSwitch(box){
   if(!box)return;
-  try{const v=await api('groupSeedStatus');if($('seedSettings')===box)seedSwitchPaint(v);}
+  const prev=S.seedStatus?JSON.stringify(S.seedStatus):'';
+  if(S.seedStatus)seedSwitchPaint(S.seedStatus);
+  try{const v=await api('groupSeedStatus');if($('seedSettings')===box&&(!prev||JSON.stringify(v)!==prev))seedSwitchPaint(v);else if($('seedSettings')===box)S.seedStatus=v;}
   // A backend from before the switch does not know the action: no card, rather than an error.
-  catch(error){if($('seedSettings')===box&&error.code!=='bad_request')box.innerHTML='<h3>🌰 留給學弟妹</h3>'+problem(error,'view');}
+  catch(error){
+    if($('seedSettings')!==box)return;
+    if(error.code==='bad_request'){S.seedStatus=null;box.innerHTML='';return;}
+    if(!prev)box.innerHTML='<h3>🌰 留給學弟妹</h3>'+problem(error,'view');
+  }
 }
 
 // ---- the teacher goes through them ----

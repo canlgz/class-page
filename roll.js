@@ -65,11 +65,14 @@ function seatGrid(layout,seatCell,flip,bare){
 
 // ---------- load and keep fresh ----------
 VIEW.roll=async function(){
-  const mine=++seq;skeleton(main,[72,300]);R.hist=null;
+  const mine=++seq,prev=R.state&&!R.edit?JSON.stringify(R.state):'';
+  R.hist=null;
+  if(prev){main.removeAttribute('aria-busy');rollPaint();rollWatch();}else skeleton(main,[72,300]);
   try{
-    R.state=await api('rollcall');if(mine!==seq||S.tab!=='roll')return;
-    main.removeAttribute('aria-busy');rollPaint();rollWatch();
-  }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');main.innerHTML=problem(error,'view');}
+    const next=await api('rollcall');if(mine!==seq||S.tab!=='roll')return;
+    R.state=next;main.removeAttribute('aria-busy');
+    if(!prev||JSON.stringify(next)!==prev){rollPaint();rollWatch();}
+  }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');if(!prev)main.innerHTML=problem(error,'view');}
 };
 function rollWatch(){
   rollLeave();

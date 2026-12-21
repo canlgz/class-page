@@ -33,7 +33,9 @@ function memberNotice(){
 }
 function mbSaved(r){
   S.info.member={need:r.need,s:r.s,asking:r.asking};
-  const renamed=r.nickname!==S.info.nickname;S.info.nickname=r.nickname;header();
+  const renamed=r.nickname!==S.info.nickname;S.info.nickname=r.nickname;
+  if(renamed&&typeof dropLogCache==='function')dropLogCache();
+  header();
   if(renamed&&S.tab==='log')return render();
   if(S.tab!=='me')return;
   // Only the lines that changed: a 戳戳 or an address being typed on this screen must stay.
@@ -118,11 +120,18 @@ function memberHint(v){
   const n=Object.fromEntries(mbGroups(v).map(g=>[g[0],g[3].length])),left=[n.o&&`${n.o} 位沒選上還在群組`,n['']&&`${n['']} 位${v.asking?'還沒回答':'還沒填'}`,n.w&&`${n.w} 位等加簽`].filter(Boolean);
   foldHint('memberFold',left.join('、')||'都確認好了',!!left.length);homeDue();
 }
-async function memberTeacherLoad(){
-  const box=$('memberBox');if(!box)return;skeleton(box,[120]);
-  try{const v=await api('members');if($('memberBox')===box){MB.data=v;mbPaint();}}
-  catch(error){if($('memberBox')!==box)return;foldHint('memberFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mbAgain" style="margin-top:12px">再試一次</button></div>`;
-    $('mbAgain').addEventListener('click',memberTeacherLoad);}
+async function memberTeacherLoad(req){
+  const box=$('memberBox');if(!box)return;
+  const prev=MB.data?JSON.stringify(MB.data):'';
+  if(MB.data)mbPaint();else skeleton(box,[120]);
+  try{
+    const v=await (req||api('members'));
+    if($('memberBox')===box){
+      const open=new Set([...(box.querySelectorAll?.('details[open]')||[])].map(d=>d.dataset.group));
+      MB.data=v;if(!prev||JSON.stringify(v)!==prev)mbPaint(open);
+    }
+  }catch(error){if($('memberBox')!==box||prev)return;foldHint('memberFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mbAgain" style="margin-top:12px">再試一次</button></div>`;
+    $('mbAgain').addEventListener('click',()=>memberTeacherLoad());}
 }
 // One group per person, in the order the teacher has to act on them.
 function mbGroups(v){
@@ -137,7 +146,7 @@ function mbRow(p){
   const meta=[real,was,p.byTeacher&&p.answered?'你標的':'',p.left?(p.leftDay?dayLabel(p.leftDay)+' 退群':'退群日期沒有記到'):''].filter(Boolean).map(esc).join('・');
   // The LINE name (and picture) is how this person shows in the group's member list; the nickname is not there.
   const line=p.line?`<div class="mb-line">LINE${p.line===p.who?' 名稱相同':`：<b>${esc(p.line)}</b>`}</div>`:'';
-  return `<li class="rowline mb-row">${p.pic?`<img class="mb-pic" src="${esc(p.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div class="grow"><b>${esc(p.who)}</b>${line}${meta?`<div class="hint" style="margin:0">${meta}</div>`:''}</div>
+  return `<li class="rowline mb-row">${p.pic?`<img class="mb-pic" src="${esc(p.pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div class="grow"><b>${esc(p.who)}</b>${line}${meta?`<div class="hint" style="margin:0">${meta}</div>`:''}</div>
     ${p.left?'':`<select class="t" data-who="${p.person}" aria-label="${esc(p.who)}的選課狀態"><option value="">還沒回答</option>${Object.entries(MB_LABEL).map(([s,l])=>`<option value="${s}" ${p.answered&&p.s===s?'selected':''}>${l}</option>`).join('')}</select>`}</li>`;
 }
 function mbPaint(open=new Set()){

@@ -1,15 +1,22 @@
 // 我的信箱 (我的): a student's own address, kept after the mailed code is typed back.
 // 寄信給同學 (總覽): the teacher writes to the people picked, one letter each. Backend: src/mail.js.
 // Shared LIFF helpers live in index.html. A backend without info.mail shows neither.
-const M={step:'',email:''};
+const M={step:'',email:'',data:null};
 const mailErr=(id,field,text)=>{const el=$(id);if(!el)return;el.textContent=text;el.hidden=false;const f=$(field);if(f){f.setAttribute('aria-invalid','true');f.focus();}};
 
 // ---------- the student's own address ----------
 const mailEntry=()=>S.info.mail?fold({id:'mailFold',icon:'✉️',tone:'hand',title:'我的信箱',hint:'讀取中…',body:'<div id="mailBox"></div>'}):'';
 async function mailLoad(){
-  const box=$('mailBox');if(!box)return;skeleton(box,[96]);
-  try{const r=await api('mailMine');if($('mailBox')===box){M.step='';mailPaint(r);}}
-  catch(error){if($('mailBox')!==box)return;foldHint('mailFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mailAgain" style="margin-top:12px">再試一次</button></div>`;
+  const box=$('mailBox');if(!box)return;
+  const prev=M.data?JSON.stringify(M.data):'';
+  if(M.data)mailPaint(M.data);else skeleton(box,[96]);
+  try{
+    const r=await api('mailMine');
+    if($('mailBox')===box){
+      M.data=r;
+      if(!prev||(M.step===''&&JSON.stringify(r)!==prev)){M.step='';mailPaint(r);}
+    }
+  }catch(error){if($('mailBox')!==box||prev)return;foldHint('mailFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mailAgain" style="margin-top:12px">再試一次</button></div>`;
     $('mailAgain').addEventListener('click',mailLoad);}
 }
 function mailPaint(mine){
@@ -27,7 +34,7 @@ function mailPaint(mine){
       e.preventDefault();const code=$('mailCode').value.replace(/\D/g,'');
       if(code.length!==6)return mailErr('mailCodeErr','mailCode','請輸入六個數字。');
       busy(e.currentTarget.querySelector('[type=submit]'),async()=>{
-        try{const r=await api('mailConfirm',{code});M.step='';M.email='';mailPaint(r);toast('信箱設定好了');}
+        try{const r=await api('mailConfirm',{code});M.data=r;M.step='';M.email='';mailPaint(r);toast('信箱設定好了');}
         catch(error){mailErr('mailCodeErr','mailCode',error.message);}});
     });
     return;
@@ -40,7 +47,7 @@ function mailPaint(mine){
     $('mailEdit').addEventListener('click',()=>{M.step='edit';M.email='';mailPaint(mine);$('mailAddress').focus();});
     $('mailPoke').addEventListener('change',async e=>{
       const t=e.currentTarget,on=t.checked;t.disabled=true;
-      try{Object.assign(mine,await api('mailSave',{poke:on}));toast(on?'戳戳的回覆也會寄到信箱':'戳戳的回覆不再寄到信箱');}
+      try{Object.assign(mine,await api('mailSave',{poke:on}));M.data={...mine};toast(on?'戳戳的回覆也會寄到信箱':'戳戳的回覆不再寄到信箱');}
       catch(error){t.checked=!on;toast(error.message,'alert');}
       finally{t.disabled=false;}
     });
@@ -48,7 +55,7 @@ function mailPaint(mine){
       const close=sheet(`<h3 id="sheetTitle">移除信箱？</h3><p class="hint">移除後，老師就不能從這裡寄信給你。之後想用再設定一次就好。</p>
         <div class="row"><button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" id="mailRemoveGo">移除</button></div>`);
       $('mailRemoveGo').addEventListener('click',e=>busy(e.currentTarget,async()=>{
-        try{const r=await api('mailSave',{remove:true});close();M.step='';M.email='';mailPaint(r);toast('已移除信箱');}catch(error){toast(error.message,'alert');}}));
+        try{const r=await api('mailSave',{remove:true});M.data=r;close();M.step='';M.email='';mailPaint(r);toast('已移除信箱');}catch(error){toast(error.message,'alert');}}));
     });
     return;
   }
