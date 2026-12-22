@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="app.css?v=f9d97630b0">
+<link rel="stylesheet" href="app.css?v=bcbad13f0d">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -1916,6 +1916,7 @@ async function boot(tab){
     // ?tab=poke from the menu's 私下戳戳老師: a student lands on 我的 with the poke box ready. The
     // teacher has no poke of their own, so they land in the student preview there, to see what students see.
     // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
+    // &at=seed, from the menu's 給學弟妹, goes on to the seeds under the tree (wish.js).
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
     if(S.info.teacher&&!tab&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
     if(S.preview){const next=await api('init');for(const key of ['news','wish','vent','hw','member'])S.info[key]=next[key];}
@@ -1924,7 +1925,7 @@ async function boot(tab){
     // Their 我的 is in 設定: the nickname, or the 幸運號碼 switch for a link to today's goal.
     const toNick=!tab&&asked==='me'&&teacherView,toLucky=toNick&&QUERY.get('at')==='lucky',toFiles=!tab&&asked==='files'&&teacherView;
     if(toNick)S.setOpen=new Set([toLucky?'play':'mine']);if(toFiles)S.kind='upload';S.toSum=!tab&&asked==='sum'&&teacherView;
-    if(!tab)S.at=toPoke?'poke':asked==='me'&&['nick','lucky'].includes(QUERY.get('at'))?QUERY.get('at'):'';
+    if(!tab)S.at=toPoke?'poke':asked==='me'&&['nick','lucky'].includes(QUERY.get('at'))?QUERY.get('at'):asked==='wish'&&QUERY.get('at')==='seed'?'seed':'';
     S.first=asked||tab?'':'*'; // a link to one place keeps the reminders to one line
     S.tab=tab||(asked==='news'&&S.info.news?'news':asked==='wish'?'wish':asked==='vent'?(S.info.vent?'vent':'wish'):asked==='hand'&&S.info.hw?'hand':toNick?'set':toFiles?'log':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
     if(S.first)S.first=S.tab;
@@ -1939,9 +1940,9 @@ async function boot(tab){
 }
 </script>
 <script src="roll.js?v=dfd7c51c2a"></script>
-<script src="wish.js?v=cbaf8591c6"></script>
+<script src="wish.js?v=645796db99"></script>
 <script src="news.js?v=adb706929f"></script>
-<script src="seed.js?v=2e0a6772e6"></script>
+<script src="seed.js?v=f5c3d81d05"></script>
 <script src="vent.js?v=b207674e8c"></script>
 <script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=661e90be0b"></script>

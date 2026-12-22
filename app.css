@@ -537,7 +537,7 @@ body[data-tab=vent] :is(#todos,#wishNotice){display:none}
 @media (prefers-reduced-motion:reduce){.vent-word,.vent-land,.vent-dizzy,.vent-twinkle{animation:none}.vent-meter b{transition:none}}
 
 /* ---- 留給學弟妹 (seed.js) ---- */
-.seeds{margin-top:var(--s5)}.seeds h2{margin:0;font-size:19px;color:var(--ink)}
+.seeds{margin-top:var(--s5)}#seedTitle{scroll-margin-top:84px}.seeds h2{margin:0;font-size:19px;color:var(--ink)}
 .seed-list{list-style:none;margin:var(--s3) 0 0;padding:0;display:grid;gap:var(--s2)}
 .seed-list li{background:var(--surface);border:1px solid var(--line);border-left:4px solid #8b6345;border-radius:8px;padding:var(--s3) var(--s4);overflow-wrap:anywhere}
 .seed-list p{margin:0;line-height:1.7}.seed-list .meta{align-items:center}.seed-list .seed-text{margin:var(--s1) 0 var(--s2);font-size:17px}

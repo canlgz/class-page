@@ -37,7 +37,8 @@ VIEW.wish=async function(){
   if(hasCache){main.removeAttribute('aria-busy');wishPaint();}else skeleton(main,[64,360]);
   const key=wishSeenKey()+'.'+asTeacher();
   if(!W.visit||W.visit.key!==key)W.visit={key,seen:wishSeen()};
-  try{const state=await api('wishTree',{wishSeen:W.visit.seen});if(mine!==seq||S.tab!=='wish')return;wishTake(state,false);wishMarkSeen();}
+  try{const state=await api('wishTree',{wishSeen:W.visit.seen});if(mine!==seq||S.tab!=='wish')return;wishTake(state,false);wishMarkSeen();
+    if(S.at==='seed'){S.at='';if(W.view==='tree')$('seedTitle')?.scrollIntoView({block:'start'});}}
   catch(error){if(mine!==seq||S.tab!=='wish')return;main.removeAttribute('aria-busy');if(!hasCache)main.innerHTML=wishBack()+problem(error,'view');}
 };
 function wishBack(){return `<button type="button" class="btn" data-wish-back aria-label="返回${asTeacher()?'總覽':'我的'}">← 返回${asTeacher()?'總覽':'我的'}</button>`;}

@@ -21,7 +21,7 @@ function seedSection(){
   const t=asTeacher(),n=s.items.length,open=seedOpen();
   return `<section class="seeds" aria-labelledby="seedTitle"><h2 id="seedTitle">🌰 留給學弟妹的種子</h2>
     <p class="hint">${n?`樹下有 ${n} 顆種子，以後修這門課的同學會看到。`:'學期快結束了，留一句話給以後修這門課的同學吧。'}${open?'':t?'現在是關閉的，同學不能再寫或收回；要重新開放，請到「設定」。':'現在不能再寫或收回；想修改的話，可以戳戳老師。'}</p>
-    ${t?`<div class="chips"><button type="button" class="btn primary" data-seed-pick>挑選要傳下去的${s.waiting?`（${s.waiting} 則還沒看）`:''}</button>${n?'<button type="button" class="btn" data-seed-stage>投影給全班看</button>':''}</div>`:''}
+    ${t?`<div class="chips"><button type="button" class="btn primary" data-seed-pick>挑選要傳下去的${s.waiting?`（${s.waiting} 則還沒看）`:''}</button>${n?'<button type="button" class="btn" data-seed-stage>投影給全班看</button>':''}</div>`:open?'<button type="button" class="btn" data-seed-make>✏️ 我也來留一句</button>':''}
     ${n?`<ul class="seed-list">${s.items.map(x=>`<li><p>${esc(x.text)}</p>${x.mine?`<div class="seed-own"><span class="tag">我的</span>${open?`<button type="button" class="linkbtn" data-seed-retract="${esc(x.id)}" aria-label="收回種子：${esc(x.text)}">收回</button>`:''}</div>`:''}</li>`).join('')}</ul>`:''}</section>`;
 }
 function seedCompose(){
