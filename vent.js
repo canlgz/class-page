@@ -76,7 +76,7 @@ const ventOne=list=>list[Math.floor(Math.random()*list.length)];
 function ventFace(level,moved){
   const L=level,ink='#3b2f2f',bruise=(x,y,rx,ry)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#8a63a8" opacity=".55"/><ellipse cx="${x}" cy="${y+3}" rx="${rx*.7}" ry="${ry*.62}" fill="#5c4690" opacity=".5"/>`;
   const spiral=x=>`<path d="M${x} 134a3 3 0 0 1 5 3 7 7 0 0 1-12 1 10 10 0 0 1 17-10 13 13 0 0 1 0 17" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>`;
-  const eye=(x,look=0)=>`<ellipse cx="${x}" cy="135" rx="9" ry="10" fill="#fff"/><circle cx="${x+look}" cy="137" r="4.6" fill="${ink}"/><circle cx="${x+look+1.6}" cy="135" r="1.5" fill="#fff"/>`;
+  const eye=(x,look=0)=>{const wide=L===1||L===2,ry=wide?9.5:6.2;return `<ellipse cx="${x}" cy="136" rx="9.5" ry="${ry}" fill="#fff"/><circle cx="${x+look}" cy="136.5" r="${wide?4.4:5}" fill="#2a2120"/><circle cx="${x+look+1.7}" cy="134.6" r="1.5" fill="#fff"/><path d="M${x-10.5} ${wide?131:134}Q${x} ${wide?122.5:126.5} ${x+10.5} ${wide?131:134}" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>`;};
   const shut=(x,flip)=>`<path d="M${x-9*flip} 128L${x+7*flip} 136 ${x-9*flip} 144" fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
   const plaster=(x,y,turn)=>`<g transform="translate(${x} ${y}) rotate(${turn})"><rect x="-15" y="-6" width="30" height="12" rx="6" fill="#f0c08a" stroke="#d39a5e" stroke-width="1.2"/><rect x="-5.5" y="-5" width="11" height="10" fill="#fbe3c4"/></g>`;
   let out='';
@@ -87,24 +87,24 @@ function ventFace(level,moved){
   if(L>=5)out+=bruise(180,136,20,18);
   if(L>=4)out+=`<ellipse cx="184" cy="66" rx="${L>=5?21:16}" ry="${L>=5?25:18}" fill="#ef8f86" stroke="#cf655f" stroke-width="2"/><path d="M178 52q5-6 11-3" fill="none" stroke="#fbd0ca" stroke-width="3" stroke-linecap="round"/>${plaster(186,68,40)}${plaster(186,68,-45)}`;
   // eyebrows and eyes
-  const brows=[['M108 115q13-7 26 0','M166 115q13-7 26 0'],['M108 111q13-9 26 0','M166 111q13-9 26 0'],['M108 113l26 6','M192 113l-26 6'],['M108 119q13-9 27 2','M166 112q13-8 26 2'],['M108 122l26-9','M192 122l-26-9'],['M106 123l27-10','M194 123l-27-10'],['M106 119l27-9','M194 119l-27-9']][L];
-  out+=`<g fill="none" stroke="#4a3a33" stroke-width="5" stroke-linecap="round"><path d="${brows[0]}"/><path d="${brows[1]}"/></g>`;
+  const brows=[['M104 114q13-9 30-3','M196 114q-13-9-30-3'],['M108 111q13-9 26 0','M166 111q13-9 26 0'],['M108 113l26 6','M192 113l-26 6'],['M108 119q13-9 27 2','M166 112q13-8 26 2'],['M108 122l26-9','M192 122l-26-9'],['M106 123l27-10','M194 123l-27-10'],['M106 119l27-9','M194 119l-27-9']][L];
+  out+=`<g fill="none" stroke="#54433b" stroke-width="6" stroke-linecap="round"><path d="${brows[0]}"/><path d="${brows[1]}"/></g>`;
   out+=L>=6?spiral(120)+spiral(178):L>=5?shut(121,1)+shut(179,-1):L>=3?`<path d="M112 138q10-7 20 0" fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>${eye(179,L>=4?0:-2)}`:eye(121,L===1?2:0)+eye(179,L===1?-2:0);
   if(L>=4)out+=`<g fill="#79c5f2" stroke="#4d9fd0" stroke-width="1"><path d="M108 150q-7 11 0 14 7-3 0-14Z"/>${L>=5?'<path d="M196 150q-7 11 0 14 7-3 0-14ZM100 168q-6 9 0 12 6-3 0-12Z"/>':''}</g>`;
   // glasses: straight, crooked, cracked, hanging off one ear
   const frame=[0,0,5,9,-13,-20,24][L],drop=[0,0,2,4,8,14,20][L];
-  out+=`<g transform="translate(0 ${drop}) rotate(${frame} 150 136)" fill="#ffffff" fill-opacity=".16" stroke="#26313d" stroke-width="4"><rect x="99" y="119" width="43" height="34" rx="11"/><rect x="158" y="119" width="43" height="34" rx="11"/><path d="M142 133q8-6 16 0" fill="none"/>${L>=3?'<path d="M166 121l11 13-6 5 10 13M177 134l14-6" fill="none" stroke-width="1.8"/>':''}${L>=5?'<path d="M105 124l14 12-5 6 12 9M119 136l14-9" fill="none" stroke-width="1.8"/>':''}</g>`;
+  out+=`<g transform="translate(0 ${drop}) rotate(${frame} 150 136)" fill="#ffffff" fill-opacity=".2" stroke="#7f8b96" stroke-width="2.6" stroke-linejoin="round"><path d="M95 122h48q0 18-4 26-3 6-10 6h-18q-9 0-12-7-4-9-4-25Z"/><path d="M205 122h-48q0 18 4 26 3 6 10 6h18q9 0 12-7 4-9 4-25Z"/><path d="M143 128q7-5 14 0" fill="none"/><path d="M80 130l15-7M95 122h48M157 122h48l15 8" fill="none" stroke="#55606b" stroke-width="3.6" stroke-linecap="round"/>${L>=3?'<path d="M166 121l11 13-6 5 10 13M177 134l14-6" fill="none" stroke-width="1.8"/>':''}${L>=5?'<path d="M105 124l14 12-5 6 12 9M119 136l14-9" fill="none" stroke-width="1.8"/>':''}</g>`;
   if(moved)out+='<g fill="#8fd0f7" stroke="#5aa9d6" stroke-width="1"><path d="M112 149q-6 22-3 44 4 5 8 0 3-22 1-44Z"/><path d="M188 149q6 22 3 44-4 5-8 0-3-22-1-44Z"/></g>';
   // nose, with a tissue in it later
-  out+=`<path d="M150 146q-9 15 1 17" fill="none" stroke="#c98f63" stroke-width="3.6" stroke-linecap="round"/>`;
-  if(L>=5)out+='<path d="M153 163l4 16 6-2 3 5 2-18Z" fill="#fff" stroke="#ccd3da" stroke-width="1.3"/><path d="M153 163l13 1-2 5-10 0Z" fill="#e4504d"/>';
-  out+=['<path d="M128 180q22 18 44 0" fill="none" stroke="#8d3f3a" stroke-width="4.5" stroke-linecap="round"/>',
+  out+='<path d="M145 147q-3 10-7 15-3 7 5 8 7 4 14 0 8-1 5-8" fill="none" stroke="#c48a60" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M127 184q4-8 14-8 9-3 18 0 10 0 14 8-11-5-23-4-12-1-23 4Z" fill="#6f5a50" opacity=".28"/>';
+  if(L>=5)out+='<path d="M152 168l4 16 6-2 3 5 2-18Z" fill="#fff" stroke="#ccd3da" stroke-width="1.3"/><path d="M152 168l13 1-2 5-10 0Z" fill="#e4504d"/>';
+  out+='<g transform="translate(0 7)">'+['<path d="M129 181q21 13 42 0" fill="none" stroke="#a04f49" stroke-width="4.5" stroke-linecap="round"/><path d="M126 178q1 3 4 4M174 178q-1 3-4 4" fill="none" stroke="#c48a60" stroke-width="2.4" stroke-linecap="round"/>',
     '<ellipse cx="150" cy="184" rx="9" ry="10" fill="#7c2f2d"/>',
     '<path d="M130 187q20-10 40 0" fill="none" stroke="#8d3f3a" stroke-width="4.5" stroke-linecap="round"/>',
     '<path d="M126 185q8-9 16 0t16 0 16 0" fill="none" stroke="#8d3f3a" stroke-width="4.5" stroke-linecap="round"/>',
     '<path d="M126 178h48q-3 20-24 20t-24-20Z" fill="#7c2f2d"/><path d="M130 179h40v6h-40Z" fill="#fff"/><path d="M141 179h9v6h-9Z" fill="#7c2f2d"/>',
     '<path d="M124 194q26-24 52 0-26 10-52 0Z" fill="#7c2f2d"/><path d="M134 186q16-9 32 0l-2 4h-28Z" fill="#fff"/><path d="M143 182h8v8h-8ZM158 184h6v6h-6Z" fill="#7c2f2d"/>',
-    '<path d="M124 180h52q-4 21-26 21t-26-21Z" fill="#7c2f2d"/><path d="M130 181h9v7h-9ZM160 181h8v7h-8Z" fill="#fff"/><path d="M144 190h17v14q-8 9-17 0Z" fill="#f08a8c" stroke="#d2656a" stroke-width="1.5"/>'][L];
+    '<path d="M124 180h52q-4 21-26 21t-26-21Z" fill="#7c2f2d"/><path d="M130 181h9v7h-9ZM160 181h8v7h-8Z" fill="#fff"/><path d="M144 190h17v14q-8 9-17 0Z" fill="#f08a8c" stroke="#d2656a" stroke-width="1.5"/>'][L]+'</g>';
   if(L>=2)out+=plaster(204,182,-28);
   if(L>=4)out+=plaster(98,190,24);
   if(L>=6)out+=`<g class="vent-dizzy">${['⭐','🐤','⭐','🐤'].map((e,i)=>`<text x="${84+i*44}" y="${i%3?30:42}" text-anchor="middle" font-size="20">${e}</text>`).join('')}</g>`;
@@ -113,11 +113,22 @@ function ventFace(level,moved){
 const VENT_BOARD=`<rect width="300" height="330" fill="#7a5638"/><rect x="8" y="8" width="284" height="262" rx="4" fill="#2c5a47"/><path d="M8 40h284M8 150h284" stroke="#326350" stroke-width="10" opacity=".5"/>
   <g fill="#dfeee4" opacity=".75" font-weight="700"><text x="22" y="40" font-size="17" transform="rotate(-3 22 40)">期末</text><text x="22" y="62" font-size="17" transform="rotate(-3 22 62)">快樂</text><text x="234" y="236" font-size="14" transform="rotate(4 234 236)">作業+1</text><path d="M232 230l54 5" stroke="#dfeee4" stroke-width="2.5"/></g>
   <rect y="270" width="300" height="60" fill="#8d6846"/><rect y="270" width="300" height="7" fill="#a37b56"/>`;
-const ventBody=level=>`<path d="M44 356q2-92 74-102h64q72 10 74 102Z" fill="#40648f"/><path d="M118 254l32 34 32-34 -10-10h-44Z" fill="#fff"/><path d="M144 284h12l8 70h-28Z" fill="#c8503c"/><path d="M142 276h16l-3 12h-10Z" fill="#a93f2e"/>
-  <path d="M130 214h40v36q-20 18-40 0Z" fill="#e6b88c"/>
-  <circle cx="76" cy="146" r="15" fill="#efc299"/><circle cx="224" cy="146" r="15" fill="#efc299"/>
-  <path d="M78 128C76 66 106 46 150 46s74 20 72 82c2 58-28 98-72 98S76 186 78 128Z" fill="${level>=5?'#f7bfa0':'#f6d0a8'}"/>
-  <path d="M74 126C64 62 100 28 152 28s86 32 74 98c-6-24-14-36-26-42-30 6-68 4-88-8-18 12-32 26-38 50Z" fill="#43342e"/>${level>=2?'<path d="M112 36L98 10 126 30 132 2 148 28 170 4 170 32 200 16 190 42Z" fill="#43342e"/>':'<path d="M112 34q24-18 60-6l-20 14Z" fill="#43342e"/>'}`;
+// The plaid of the shirt, cut to the shoulders by arithmetic: a clip or a pattern needs an id, and the wall draws many.
+const VENT_PLAID=(()=>{
+  const side=t=>44+4*t+70*t*t,top=x=>{x=Math.min(x,300-x);if(x>=118)return 254;const t=(Math.sqrt(16+280*Math.max(0,x-44))-4)/140;return 356-184*t+82*t*t;},left=y=>side((184-Math.sqrt(184*184-328*(356-Math.max(254,y))))/164);
+  const down=[],over=[];for(let x=56;x<=244;x+=17)down.push(`M${x} ${(top(x)+1.5).toFixed(1)}V340`);for(let y=264;y<340;y+=17){const x=left(y)+1.5;over.push(`M${x.toFixed(1)} ${y}H${(300-x).toFixed(1)}`);}
+  return `<g fill="none" stroke="#7fa0c8"><path d="${down.join('')}${over.join('')}" stroke-width="5" opacity=".2"/><path d="${down.join('')}${over.join('')}" stroke-width="1.2" opacity=".5"/></g>`;
+})();
+const VENT_HAIR='#2f2724';
+const ventBody=level=>`<path d="M44 356q2-92 74-102h64q72 10 74 102Z" fill="#2c3d58"/>${VENT_PLAID}
+  <path d="M126 248h48l-24 46Z" fill="#1d2838"/><path d="M128 208h44v44l-22 30-22-30Z" fill="#e2b189"/><path d="M128 228q22 20 44 0v8q-22 20-44 0Z" fill="#c9956c" opacity=".55"/>
+  <path d="M126 240l-18 12 14 34 28 4Z" fill="#364a69" stroke="#1d2838" stroke-width="1.6" stroke-linejoin="round"/><path d="M174 240l18 12-14 34-28 4Z" fill="#364a69" stroke="#1d2838" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M150 290V340" stroke="#1d2838" stroke-width="2"/><circle cx="154" cy="304" r="3.4" fill="#55677f" stroke="#1d2838"/>
+  <ellipse cx="77" cy="148" rx="11" ry="18" fill="#e9b88f"/><ellipse cx="223" cy="148" rx="11" ry="18" fill="#e9b88f"/>
+  <path d="M79 122C78 72 106 48 150 48s72 24 71 74c2 38-3 64-20 83-14 15-31 22-51 22s-37-7-51-22c-17-19-22-45-20-83Z" fill="${level>=5?'#f6bb9b':'#f3c8a0'}"/>
+  <path d="M75 146C65 96 74 58 104 40 136 20 190 22 212 54c17 26 20 60 13 92l-9-4c1-22-1-38-9-51-7-9-17-9-28-15-18-9-38-3-56-4-15 0-24 9-29 21-6 14-10 30-10 49Z" fill="${VENT_HAIR}"/>
+  <path d="M104 68c20-22 56-28 88-10M122 70c20-14 50-16 78 6M88 92c0-14 4-26 12-34" fill="none" stroke="#5d4d45" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+  ${level>=2?`<path d="M88 66L70 34 104 44 100 8 130 32 142 0 156 30 184 6 182 36 214 24 206 62Z" fill="${VENT_HAIR}"/>`:`<path d="M112 38q-6-12-18-15M124 33q-4-13-13-20M138 29q2-12-3-20M153 28q4-8 3-15" fill="none" stroke="${VENT_HAIR}" stroke-width="2.2" stroke-linecap="round"/>`}`;
 const ventMarks=(marks,back,fresh=false)=>marks.filter(m=>!!m[4]===back&&Object.hasOwn(VENT_THINGS,m[0])).map((m,i,all)=>`<g transform="translate(${+m[1]||0} ${+m[2]||0}) rotate(${+m[3]||0})"><g${fresh&&i===all.length-1?' class="vent-land"':''}>${m[0]==='book'?ventBook(m[5]):VENT_THINGS[m[0]].mark}</g></g>`).join('');
 // Eight characters a line, three lines: a note the phone can read without opening it.
 function ventNoteLines(text){const all=[...text],out=[];while(all.length)out.push(all.splice(0,8).join(''));return out.slice(0,3);}
