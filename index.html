@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="app.css?v=ffcd899e51">
+<link rel="stylesheet" href="app.css?v=7572521e89">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -114,7 +114,7 @@ async function realApi(action,body={}){
   };
   for(let attempt=0;attempt<(readOnly?3:1);attempt++){
     if(readOnly&&navigator.onLine===false)await waitForOnline();
-    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart','termSetupSave','termClose','termSeeds','termDelete'].includes(action)?270000:['newsManage','newsSearch','newsAdd','newsPublish','newsPending','newsSet'].includes(action)?120000:readOnly?30000:40000);
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),['summaryRefresh','mailSend','hwUpload','hwRemind','termStart','termSetupSave','termClose','termSeeds','termDelete'].includes(action)?270000:['newsManage','newsSearch','newsAdd','newsPublish','newsPending','newsSet','ventDraft'].includes(action)?120000:readOnly?30000:40000);
     let fetching=true,failure;
     try{
       // text/plain keeps this a "simple" request: GAS web apps cannot answer a CORS preflight.
@@ -387,7 +387,7 @@ function leaveClass(){
   Object.assign(S,initialState());
   if(typeof rollLeave==='function'){rollLeave();Object.assign(R,{state:null,flip:false,edit:null,tool:'1',spinning:false,hist:null,session:null});}
   if(typeof W==='object')Object.assign(W,{state:null,pending:false,view:'tree',unanswered:false,dialog:null,dismissed:false,visit:null});
-  if(typeof V==='object')Object.assign(V,{view:'',game:ventFresh(),wall:null,shown:VENT_PAGE,pending:false});
+  if(typeof V==='object')Object.assign(V,{view:'',game:ventFresh(),word:'',own:[],typed:null,wall:null,shown:VENT_PAGE,pending:false});
   if(typeof H==='object')Object.assign(H,{list:null,open:''});
   if(typeof MB==='object')Object.assign(MB,{data:null,saving:false});
   if(typeof M==='object')Object.assign(M,{step:'',email:'',data:null});
@@ -1942,7 +1942,7 @@ async function boot(tab){
 <script src="wish.js?v=cbaf8591c6"></script>
 <script src="news.js?v=adb706929f"></script>
 <script src="seed.js?v=2e0a6772e6"></script>
-<script src="vent.js?v=a6bee901e6"></script>
+<script src="vent.js?v=116c92dd66"></script>
 <script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=661e90be0b"></script>
 <script src="hand.js?v=9d4d8d5272"></script>
