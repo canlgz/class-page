@@ -23,7 +23,7 @@ function wishEntry(teacher=false){
   if(!S.info.wish)return '';
   const n=S.info.wish,dev=wishDeveloping();
   return entry({icon:'🌳',tone:'wish',title:'許願樹',tag:dev?'<span class="tag wish-dev-tag">開發中</span>':'',dot:wishDot(),due:teacher&&!dev&&!!n.open,
-    hint:dev?'還在準備中，敬請期待':teacher?(n.open?`有 ${n.open} 個願望還沒回應`:'聽聽同學對這堂課的期待'):wishUnseen()?`有 ${wishUnseen()>9?'9+':wishUnseen()} 個新願望`:'說說你對這堂課的期待',
+    hint:dev?'還在準備中，敬請期待':teacher?(n.open?`有 ${n.open} 個願望還沒回應`:'聽聽同學對這堂課的期待'):wishUnseen()?`有 ${wishUnseen()>9?'9+':wishUnseen()} 個新願望`:S.info.vent?.open?'🥧 期末出氣包開張了':'說說你對這堂課的期待',
     attrs:'data-wish-enter '+(dev?'disabled aria-disabled="true"':'')});
 }
 VIEW.wish=async function(){
@@ -47,6 +47,7 @@ function wishNext(){return wishDay(new Date(Date.parse(monday(taipei()))+7*864e5
 function wishQuota(st){const left=st.unlimited?3:st.left;return left>=3?'這週你有 3 個願望可以許。說出來，老師才聽得到 🌱':left?`這週還能許 ${left} 個願望，想到就掛上來吧！`:`這週的 3 個願望都掛上了，${wishNext()}（週一）可以再許。收回或摘掉不會退回額度。`;}
 function wishTake(state,preserveFresh=true){
   if(preserveFresh&&W.state){const fresh=new Set(W.state.wishes.filter(w=>w.fresh).map(w=>w.id));state.wishes=state.wishes.map(w=>({...w,...(fresh.has(w.id)?{fresh:true}:{})}));}
+  if(state.vent)S.info.vent=state.vent;else delete S.info.vent;
   W.state=state;S.info.wish={...(S.info.wish?.dev?{dev:true}:{}),total:state.total,...('open' in state?{open:state.open}:{})};
   if(S.tab==='wish'){main.removeAttribute('aria-busy');wishPaint();wishSyncDialog();}
 }
@@ -80,6 +81,8 @@ function wishPaint(){
   const st=W.state,t=asTeacher(),list=W.view==='list';
   // 留給學弟妹 (seed.js): the teacher's 挑選 takes the whole screen; the seeds lie under the tree.
   const seeds=typeof seedSection==='function'&&!!st.seeds;
+  // 期末出氣包 (vent.js) lies under the seeds.
+  const ventNow=typeof ventSection==='function'&&!!S.info.vent;
   if(W.view==='pick'&&t&&seeds){main.innerHTML=seedPickView();return;}
   const wishes=list&&t&&W.unanswered?st.wishes.filter(w=>!w.status):st.wishes;
   main.innerHTML=wishBack()+`<section class="wish-screen" aria-labelledby="wishTitle">
@@ -87,11 +90,11 @@ function wishPaint(){
     ${t?`<p class="hint wish-count" aria-live="polite">${st.total} 個願望，${st.open} 個還沒回應</p>`:''}
     <div class="wish-heading"><div><h2 id="wishTitle">🌳 許願樹</h2><p class="hint">對這堂課，你有什麼期待？</p></div>${st.canWish?'<button type="button" class="btn primary" data-wish-make aria-label="我要許願">✏️ 我要許願</button>':''}</div>
     ${st.canWish?`<p class="hint" aria-live="polite">${esc(wishQuota(st))}</p>`:''}
-    ${seeds&&st.canWish?`<div class="chips">${seedButton()}</div>`:''}
+    ${st.canWish&&(seeds||ventNow)?`<div class="chips">${seeds?seedButton():''}${ventNow?ventButton():''}</div>`:''}
     <p class="hint">點一顆看看同學許了什麼願。愛心越多，果實越大。</p>
     <div class="chips" role="group" aria-label="許願樹檢視">${['tree','list'].map(v=>`<button type="button" class="chip" data-wish-view="${v}" aria-pressed="${W.view===v}">${v==='tree'?'🌳 樹':'📋 清單'}</button>`).join('')}</div>
     ${list&&t?`<button type="button" class="chip" data-wish-filter aria-pressed="${W.unanswered}">只看還沒回應的</button>`:''}
-    ${list?`<div class="wish-list">${wishes.length?wishes.map(w=>wishCard(w)).join(''):st.wishes.length?'<p class="empty">每個願望都回應過了。</p>':wishInvite()}</div>`:`<div class="wish-tree${st.wishes.length?'':' is-empty'}${st.wishes.length&&st.wishes.length<=4?' is-small':''}" aria-label="匿名願望樹"><div class="wish-crown">${st.wishes.length?st.wishes.map(wishFruit).join(''):wishInvite()}</div><div class="wish-roots" aria-hidden="true">一起期待，一起長大</div></div><p class="hint wish-legend">🌸 新願望　🍏 聽到了　🍎 實現了　🌙 還沒辦法</p>`}${seeds?seedSection():''}${wishLegacySection(st.legacy,t)}</section>`;
+    ${list?`<div class="wish-list">${wishes.length?wishes.map(w=>wishCard(w)).join(''):st.wishes.length?'<p class="empty">每個願望都回應過了。</p>':wishInvite()}</div>`:`<div class="wish-tree${st.wishes.length?'':' is-empty'}${st.wishes.length&&st.wishes.length<=4?' is-small':''}" aria-label="匿名願望樹"><div class="wish-crown">${st.wishes.length?st.wishes.map(wishFruit).join(''):wishInvite()}</div><div class="wish-roots" aria-hidden="true">一起期待，一起長大</div></div><p class="hint wish-legend">🌸 新願望　🍏 聽到了　🍎 實現了　🌙 還沒辦法</p>`}${seeds?seedSection():''}${ventNow?ventSection():''}${wishLegacySection(st.legacy,t)}</section>`;
 }
 function wishInvite(){return '<p class="wish-invite">樹枝準備好了，<br>把你對這堂課的第一個期待掛上來吧。</p>';}
 function wishCloseDialog(){
@@ -240,5 +243,5 @@ function demoWish(action,b={}){
     if(action==='wishRemove')w.removed=true;
     if(action==='wishRespond'){if(!['',...Object.keys(WISH_STATUS)].includes(b.status))err('invalid','請選一個回應狀態，或取消回應。');const note=text(b.note,100,false);w.status=b.status;w.note=b.status?note:'';}
   }
-  return {...demoWishInfo(teacher),...(typeof demoLegacy==='function'&&demoLegacy().length?{legacy:demoLegacy()}:{}),...(typeof demoSeedState==='function'?{seeds:demoSeedState(all,teacher,unlimited)}:{}),...(selfHeart?{selfHeart:true}:{}),...(unlimited?{unlimited:true}:{}),left:can?left():0,canWish:can,wishes:all.filter(w=>!w.removed&&!w.retracted).slice().reverse().sort((a,b)=>b.hearts-a.hearts).map(w=>({id:w.id,text:w.text,day:w.day,week:w.week,hearts:w.hearts,hearted:can&&w.hearted,mine:can&&w.owner==='self',status:w.status,note:w.note,...(Object.hasOwn(b,'wishSeen')?{fresh:w.owner!=='self'&&w.ms>b.wishSeen}:{})}))};
+  return {...demoWishInfo(teacher),...(typeof demoLegacy==='function'&&demoLegacy().length?{legacy:demoLegacy()}:{}),...(typeof demoSeedState==='function'?{seeds:demoSeedState(all,teacher,unlimited)}:{}),...(typeof demoVentInfo==='function'&&demoVentInfo()?{vent:demoVentInfo()}:{}),...(selfHeart?{selfHeart:true}:{}),...(unlimited?{unlimited:true}:{}),left:can?left():0,canWish:can,wishes:all.filter(w=>!w.removed&&!w.retracted).slice().reverse().sort((a,b)=>b.hearts-a.hearts).map(w=>({id:w.id,text:w.text,day:w.day,week:w.week,hearts:w.hearts,hearted:can&&w.hearted,mine:can&&w.owner==='self',status:w.status,note:w.note,...(Object.hasOwn(b,'wishSeen')?{fresh:w.owner!=='self'&&w.ms>b.wishSeen}:{})}))};
 }

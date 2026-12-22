@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="app.css?v=cbeeb2f01d">
+<link rel="stylesheet" href="app.css?v=ffcd899e51">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -97,7 +97,7 @@ function relogin(){
 }
 async function realApi(action,body={}){
   // Only these reads may be repeated; writes may already have completed on GAS.
-  const readOnly=['init','newsList','newsManage','log','me','file','photos','overview','summaries','handin','courses','schedule','wishTree','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwPeople','hwOpen','termStatus','termSetupInfo'].includes(action);
+  const readOnly=['init','newsList','newsManage','log','me','file','photos','overview','summaries','handin','courses','schedule','wishTree','ventWall','ventStatus','rollcall','rollHistory','rollRecords','openAiStatus','luckyStatus','luckyMine','praiseStats','notesStatus','groupWishNudgeStatus','groupSeedStatus','mailMine','mailPeople','memberMine','members','hwList','hwPeople','hwOpen','termStatus','termSetupInfo'].includes(action);
   const networkError=message=>Object.assign(new Error(message),{code:'network'});
   let reply,notified=false;
   const notifyRetry=()=>{if(!notified){notified=true;toast('Google 伺服器有點慢，正在重試…','alert');}};
@@ -246,6 +246,7 @@ async function demoApi(action,b={}){
   if(action.startsWith('term')&&typeof demoTerm==='function')return demoTerm(action,b);
   if(action.startsWith('news'))return demoNews(action,b);
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
+  if(action.startsWith('vent')&&typeof demoVent==='function')return demoVent(action,b);
   if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind','members','membersAsk','memberMark'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
@@ -258,7 +259,7 @@ async function demoApi(action,b={}){
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoNewsInfo==='function'?{news:demoNewsInfo(demo.teacher&&!b.asStudent)}:{}),...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),semesterWeeks:demoWeeks(),
+      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoNewsInfo==='function'?{news:demoNewsInfo(demo.teacher&&!b.asStudent)}:{}),...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},...(typeof demoVentInfo==='function'&&demoVentInfo()?{vent:demoVentInfo()}:{}),week1:demo.week1||monday(taipei(-66)),semesterWeeks:demoWeeks(),
       breaks:demoMeeting().schedule?.breaks||{},notice:breakNotice(demoMeeting().schedule,demo.week1||monday(taipei(-66)),demoWeeks()),
       todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
@@ -374,7 +375,7 @@ const initialState=()=>({preview:false,tab:'log',q:'',day:'',summaryTab:'talk',k
   // `at`: where a link asked to land inside a tab (?at=nick, ?at=lucky, ?tab=poke).
   todoOpen:null,first:'',setOpen:new Set(['class']),at:'',summaryView:'',summaryData:null,meet:'',meetEdit:false,schedule:null,
   logCache:new Map(),handCache:new Map(),overviewData:null,meData:null,pokeData:null,luckyMineData:null,
-  scheduleView:null,praiseStats:null,wishNudge:null,notesStatus:null,seedStatus:null,termStatus:null});
+  scheduleView:null,praiseStats:null,wishNudge:null,notesStatus:null,seedStatus:null,ventStatus:null,termStatus:null});
 const S=initialState();
 function dropLogCache(){S.logCache.clear();S.handCache.clear();S.overviewData=null;}
 // Nothing of the class left behind may stay: filters, picked messages, summaries, the meeting link, a seat
@@ -386,6 +387,7 @@ function leaveClass(){
   Object.assign(S,initialState());
   if(typeof rollLeave==='function'){rollLeave();Object.assign(R,{state:null,flip:false,edit:null,tool:'1',spinning:false,hist:null,session:null});}
   if(typeof W==='object')Object.assign(W,{state:null,pending:false,view:'tree',unanswered:false,dialog:null,dismissed:false,visit:null});
+  if(typeof V==='object')Object.assign(V,{view:'',game:ventFresh(),wall:null,shown:VENT_PAGE,pending:false});
   if(typeof H==='object')Object.assign(H,{list:null,open:''});
   if(typeof MB==='object')Object.assign(MB,{data:null,saving:false});
   if(typeof M==='object')Object.assign(M,{step:'',email:'',data:null});
@@ -446,7 +448,7 @@ $('todos').addEventListener('click',e=>{
   if('hand' in b.dataset)return hwEnter();
   S.todoOpen=b.getAttribute('aria-expanded')!=='true';todos();$('todosTitle').focus();
 });
-function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'||S.tab==='news'?(asTeacher()?'home':'me'):S.tab==='hand'&&!asTeacher()?'me':S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
+function tabs(){$('tabs').innerHTML=TABS[asTeacher()?'teacher':'student'].map(([id,label,icon])=>`<button type="button" data-tab="${id}" ${id===(S.tab==='wish'||S.tab==='vent'||S.tab==='news'?(asTeacher()?'home':'me'):S.tab==='hand'&&!asTeacher()?'me':S.tab)?'aria-current="page"':''}>${ic(icon)}${id==='me'&&typeof wishDot==='function'?wishDot():''}<span>${label}</span></button>`).join('');}
 function skeleton(target=main,heights=[56,56,56,56]){target.setAttribute('aria-busy','true');target.innerHTML='<p class="sr">載入中</p>'+heights.map(h=>`<div class="sk" style="height:${h}px;margin-bottom:12px"></div>`).join('');}
 const chip=(group,value,label,cur)=>`<button type="button" class="chip" data-${group}="${value}" aria-pressed="${cur===value}">${label}</button>`;
 // A way into a sub-screen: an icon on its own colour, a name and one line of state. `due`: it waits for someone.
@@ -1385,7 +1387,7 @@ const VIEW={
 const SET_LOAD={
   class:()=>loadSchedule($('scheduleSettings')),
   term:()=>setLoad('class'),
-  play(){loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));},
+  play(){loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));if(typeof loadVentSwitch==='function')loadVentSwitch($('ventSettings'));},
   ai(){loadNotes($('notesSettings'));loadOpenAi($('openAiSettings'));}
 };
 function setLoad(id){const box=$('set-'+id);if(!box||box.dataset?.loaded)return;if(box.dataset)box.dataset.loaded='1';return SET_LOAD[id]?.();}
@@ -1424,11 +1426,12 @@ const setGroups=()=>[
   {id:'class',icon:'🗓',tone:'hand',title:'上課安排',hint:'上課時間、停課、自主探究、改時間',body:`
       <section><h3>上課時間</h3><div id="scheduleSettings"></div></section>
       <section><h3>停課／自主探究／改時間</h3><div id="breakSettings"></div></section>`},
-  {id:'play',icon:'🍀',tone:'news',title:'跟同學互動',hint:'幸運號碼、推薦、許願樹提醒、留給學弟妹',body:`
+  {id:'play',icon:'🍀',tone:'news',title:'跟同學互動',hint:'幸運號碼、推薦、許願樹提醒、留給學弟妹、期末出氣包',body:`
       <section><h3>🍀 幸運號碼</h3><div id="luckySettings"></div></section>
       <section><h3>🌟 推薦</h3><div id="praiseStats"></div></section>
       <section><h3>🌳 許願樹群組提醒</h3><div id="wishNudgeSettings"></div></section>
-      <section id="seedSettings"></section>`},
+      <section id="seedSettings"></section>
+      <section id="ventSettings"></section>`},
   {id:'ai',icon:'🤖',tone:'me',title:'AI 與花費',hint:'歷程補充、OpenAI 帳單',body:`
       <section><h3>📎 歷程補充</h3><div id="notesSettings"></div></section>
       <section><h3>OpenAI 花費</h3><div id="openAiSettings"></div></section>`},
@@ -1475,7 +1478,7 @@ main.addEventListener('toggle',e=>{
   if(!id.startsWith('set-'))return;
   if(d.open){S.setOpen.add(id.slice(4));setLoad(id.slice(4));}else S.setOpen.delete(id.slice(4));
 },true);
-function render(){seq++;clearTimeout(deb);main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof newsLeave==='function')newsLeave();if(typeof wishNotice==='function')wishNotice();todos();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
+function render(){seq++;clearTimeout(deb);main.removeAttribute('aria-busy');document.body.dataset.tab=S.tab;if(typeof rollLeave==='function')rollLeave();if(typeof wishLeave==='function')wishLeave();if(typeof ventLeave==='function')ventLeave();if(typeof newsLeave==='function')newsLeave();if(typeof wishNotice==='function')wishNotice();todos();tabs();window.scrollTo(0,0);const old=document.querySelector('.actionbar');if(old)old.remove();VIEW[S.tab]();}
 
 // Into and out of the student preview, from the header on any tab: the same tab as the other person sees it
 // (總覽 is the student's first tab, 設定 their 我的), and back to where the teacher was. One `init` as that
@@ -1496,7 +1499,7 @@ async function previewTo(on){
   seq++;header();tabs();skeleton();window.scrollTo(0,0);
   try{
     const next=await api('init');if(S.info!==info||S.preview!==on)return;
-    for(const key of ['news','wish','hw','member'])info[key]=next[key];
+    for(const key of ['news','wish','vent','hw','member'])info[key]=next[key];
   }catch(error){/* The page still opens with the counts it had. */}
   if(S.info!==info||S.preview!==on)return;
   header();if(S.tab===tab)render();else{tabs();if(typeof wishNotice==='function')wishNotice();}
@@ -1915,7 +1918,7 @@ async function boot(tab){
     // ?tab=wish opens the wish sub-screen for either role; the bottom navigation stays at five tabs.
     const asked=QUERY.get('tab'),toPoke=!tab&&asked==='poke';
     if(S.info.teacher&&!tab&&(QUERY.get('as')==='student'||toPoke))S.preview=true;
-    if(S.preview){const next=await api('init');for(const key of ['news','wish','hw','member'])S.info[key]=next[key];}
+    if(S.preview){const next=await api('init');for(const key of ['news','wish','vent','hw','member'])S.info[key]=next[key];}
     const teacherView=S.info.teacher&&!S.preview,own=TABS[teacherView?'teacher':'student'].map(t=>t[0]);
     // The menu's tiles are the students': the teacher's 摘要 is on 總覽, and their files are in 歷程.
     // Their 我的 is in 設定: the nickname, or the 幸運號碼 switch for a link to today's goal.
@@ -1923,7 +1926,7 @@ async function boot(tab){
     if(toNick)S.setOpen=new Set([toLucky?'play':'mine']);if(toFiles)S.kind='upload';S.toSum=!tab&&asked==='sum'&&teacherView;
     if(!tab)S.at=toPoke?'poke':asked==='me'&&['nick','lucky'].includes(QUERY.get('at'))?QUERY.get('at'):'';
     S.first=asked||tab?'':'*'; // a link to one place keeps the reminders to one line
-    S.tab=tab||(asked==='news'&&S.info.news?'news':asked==='wish'?'wish':asked==='hand'&&S.info.hw?'hand':toNick?'set':toFiles?'log':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
+    S.tab=tab||(asked==='news'&&S.info.news?'news':asked==='wish'?'wish':asked==='vent'?(S.info.vent?'vent':'wish'):asked==='hand'&&S.info.hw?'hand':toNick?'set':toFiles?'log':toPoke?'me':own.includes(asked)?asked:teacherView?'home':'log');
     if(S.first)S.first=S.tab;
     header();main.removeAttribute('aria-busy');$('tabs').hidden=false;render();
     if(toLucky)$('set-play').scrollIntoView({block:'start'});
@@ -1936,9 +1939,10 @@ async function boot(tab){
 }
 </script>
 <script src="roll.js?v=dfd7c51c2a"></script>
-<script src="wish.js?v=9184681f29"></script>
+<script src="wish.js?v=cbaf8591c6"></script>
 <script src="news.js?v=adb706929f"></script>
 <script src="seed.js?v=2e0a6772e6"></script>
+<script src="vent.js?v=a6bee901e6"></script>
 <script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=661e90be0b"></script>
 <script src="hand.js?v=9d4d8d5272"></script>
