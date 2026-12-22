@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="app.css?v=bcbad13f0d">
+<link rel="stylesheet" href="app.css?v=43f89d14c5">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -1331,7 +1331,7 @@ const VIEW={
             body:o.roster.length?`<ul class="list">${o.roster.map(s=>`<li><button type="button" class="rowbtn" data-person="${s.person}" data-name="${esc(s.who)}">
           <div class="grow"><div><b>${esc(s.who)}</b></div><div class="meta"><span class="num">訊息 ${s.messages}</span><span class="num">檔案 ${s.files}</span><span class="num">最後 ${when(s.last)}</span></div></div>
           <span style="color:var(--ink-2);font-size:13px">看紀錄 ›</span></button></li>`).join('')}</ul>
-          <p class="hint">只列出這學期（W1 之後）在群組發言過的人。</p>`:empty('還沒有學生在這個群組發言。')})}${
+          <p class="hint">這學期的同學，每人一筆；沒選上和已退群的不列。和 LINE 群組人數怎麼對起來，看上面的「成員確認」。</p>`:empty('還沒有學生在這個群組發言。')})}${
           fold({id:'weekFold',icon:'📊',tone:'hand',title:'近七天的紀錄數',hint:`共 ${o.week.reduce((n,w)=>n+w.count,0)} 則，包含訊息與上傳`,
             body:`<div class="bars" role="img" aria-label="近七天紀錄數：${o.week.map(w=>w.day.slice(5)+' '+w.count+' 則').join('，')}">
           ${o.week.map(w=>`<div class="${w.day===today?'today':''}"><span class="num">${w.count}</span><i style="height:${Math.round(w.count/max*80)}%"></i><span class="num">${+w.day.slice(8)}日</span></div>`).join('')}</div>
@@ -1358,7 +1358,13 @@ const VIEW={
         if(prev&&typeof mbPaint==='function'&&typeof MB==='object'&&MB.data)mbPaint();
       }
       if(typeof hwTeacherLoad==='function')hwTeacherLoad(hwReq);
-      if(typeof memberTeacherLoad==='function')memberTeacherLoad(mbReq);
+      if(typeof memberTeacherLoad==='function')memberTeacherLoad(mbReq).then(async moved=>{
+        if(!moved||mine!==seq)return;
+        const next=await api('overview');if(mine!==seq)return;
+        S.overviewData=next;paintHome(next,true);mbPaint();
+        if(typeof hwTeacherApply==='function'&&typeof H==='object'&&H.list)hwTeacherApply(H.list);
+        if(S.summaryData)summaryHome();
+      }).catch(()=>{});
       loadSummary(mine,sumReq);
     }catch(error){if(mine!==seq)return;main.removeAttribute('aria-busy');if(!prev)main.innerHTML=problem(error,'view');}
   },
@@ -1947,7 +1953,7 @@ async function boot(tab){
 <script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=661e90be0b"></script>
 <script src="hand.js?v=9d4d8d5272"></script>
-<script src="members.js?v=ccd7c84c0a"></script>
+<script src="members.js?v=b49947ecb5"></script>
 <script>boot();</script>
 </body>
 </html>

@@ -641,3 +641,4 @@ body[data-tab=news]:has(#newsBar:not([hidden])) .toast{bottom:calc(var(--nav-h) 
 .mb-row select.t{flex:none;width:auto;margin-left:auto;padding:0 8px}
 .mb-pic{flex:none;width:36px;height:36px;border-radius:50%;object-fit:cover;background:var(--surface-2)}
 .mb-line{font-size:14px;line-height:1.5}
+.mb-sum{margin:12px 0;padding:12px;border-radius:12px;background:var(--surface-2);font-size:15px;line-height:1.7}

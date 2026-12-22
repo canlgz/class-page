@@ -114,22 +114,34 @@ function mbMailCode(close,email){
 }
 
 // ---------- the teacher ----------
+// How LINE's number of people comes together, so a difference can be read off instead of guessed at.
+// An older backend sends no count: then only the last line is known.
+function mbSum(v){
+  if(v.count==null)return v.unlisted?`<p class="hint">群組裡另外有 ${v.unlisted} 位不在這份名單，可能是還沒說過話的人，或上一屆的同學。LINE 不會告訴機器人他們是誰；對照群組的成員名單，LINE 名稱沒出現在這裡的就是他們。</p>`:'';
+  const here=v.people.filter(p=>!p.left).length;
+  const parts=[v.teacher&&['你',v.teacher],['名單上',here],v.others.length&&['這學期還沒出現',v.others.length],v.unlisted&&['還不知道是誰',v.unlisted]].filter(Boolean);
+  return `<div class="mb-sum" id="mbSum"><b>LINE 群組 <span class="num">${v.count}</span> 人</b>（不含機器人）<br>＝ ${parts.map(([l,n])=>`${l} <b class="num">${n}</b>`).join(' ＋ ')}${v.over?` － 待確認 <b class="num">${v.over}</b>`:''}</div>
+    ${v.over?`<p class="hint">名單比群組多 ${v.over} 位：LINE 剛剛沒有回答他們還在不在，晚一點再打開就會核對好。</p>`:''}
+    ${v.unlisted?`<p class="hint">「還不知道是誰」是沒說過話、也沒填過資料的人，LINE 不會告訴機器人他們是誰。對照群組的成員名單，LINE 名稱沒出現在這裡的就是他們；請他們打開課堂頁填資料，就會列進來。</p>`:''}`;
+}
 const memberTeacherEntry=()=>S.info.member?fold({id:'memberFold',icon:'👥',tone:'me',title:'成員確認',hint:'讀取中…',body:'<div id="memberBox"></div>'}):'';
 // The closed line says what is left to settle; reading it wrong would hide work, so a failure says so.
 function memberHint(v){
   const n=Object.fromEntries(mbGroups(v).map(g=>[g[0],g[3].length])),left=[n.o&&`${n.o} 位沒選上還在群組`,n['']&&`${n['']} 位${v.asking?'還沒回答':'還沒填'}`,n.w&&`${n.w} 位等加簽`].filter(Boolean);
   foldHint('memberFold',left.join('、')||'都確認好了',!!left.length);homeDue();
 }
+// True when the check against LINE changed who is in the group: the other lists on the page are then old.
 async function memberTeacherLoad(req){
   const box=$('memberBox');if(!box)return;
   const prev=MB.data?JSON.stringify(MB.data):'';
   if(MB.data)mbPaint();else skeleton(box,[120]);
   try{
-    const v=await (req||api('members'));
+    const v=await (req||api('members')),moved=!!v.moved;delete v.moved;
     if($('memberBox')===box){
       const open=new Set([...(box.querySelectorAll?.('details[open]')||[])].map(d=>d.dataset.group));
       MB.data=v;if(!prev||JSON.stringify(v)!==prev)mbPaint(open);
     }
+    return moved;
   }catch(error){if($('memberBox')!==box||prev)return;foldHint('memberFold','暫時讀不到，點開再試一次');box.removeAttribute('aria-busy');box.innerHTML=`<div class="card"><p class="hint" style="margin-top:0">${esc(error.message)}</p><button type="button" class="btn" id="mbAgain" style="margin-top:12px">再試一次</button></div>`;
     $('mbAgain').addEventListener('click',()=>memberTeacherLoad());}
 }
@@ -154,9 +166,11 @@ function mbPaint(open=new Set()){
   const groups=mbGroups(v).filter(g=>g[3].length);memberHint(v);
   box.innerHTML=`<div class="card">
     <p class="hint" style="margin-top:0">${v.asking?`確認中（${dayLabel(v.asking)} 開始）。同學打開課堂頁就會被問有沒有選上。`:'加退選結束後按「開始確認」，同學打開課堂頁就會被問有沒有選上。群組不會收到訊息。'}</p>
+    ${mbSum(v)}
     ${groups.map(([id,icon,label,people,hint])=>`<details data-group="${id}" ${open.has(id)?'open':''}><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer"><span aria-hidden="true">${icon}</span><span class="grow">${label}</span><b class="num">${people.length}</b><span aria-hidden="true">›</span></summary>
       ${hint?`<p class="hint">${hint}</p>`:''}<ul class="list" style="margin-bottom:12px">${people.map(mbRow).join('')}</ul></details>`).join('')||'<p>名單上還沒有同學。</p>'}
-    ${v.unlisted?`<p class="hint">群組裡另外有 ${v.unlisted} 位不在這份名單，可能是還沒說過話的人，或上一屆的同學。LINE 不會告訴機器人他們是誰；對照群組的成員名單，LINE 名稱沒出現在這裡的就是他們。</p>`:''}
+    ${v.others?.length?`<details data-group="others" ${open.has('others')?'open':''}><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer"><span aria-hidden="true">💤</span><span class="grow">這學期還沒出現</span><b class="num">${v.others.length}</b><span aria-hidden="true">›</span></summary>
+      <p class="hint">還在群組，以前說過話，這學期還沒有，所以不列入作業、抽籤和點名。說話或填了資料就會自動列進來。</p><ul class="list" style="margin-bottom:12px">${v.others.map(p=>`<li><div class="grow"><b>${esc(p.who)}</b>${p.line&&p.line!==p.who?`<div class="mb-line">LINE：<b>${esc(p.line)}</b></div>`:''}</div></li>`).join('')}</ul></details>`:''}
     <div class="rowline" style="margin:12px 0 8px"><button type="button" class="btn" data-mb="copy">複製公告文字</button><button type="button" class="btn${v.asking?'':' primary'}" data-mb="ask">${v.asking?'結束確認':'開始確認'}</button></div>
     <p class="hint">沒選上和已退群的人，不會再列入作業未交、提醒、抽籤和點名。之前的紀錄都還在。</p></div>`;
   const opened=()=>new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.group));
@@ -214,7 +228,8 @@ function demoMember(action,b){
   if(action==='membersAsk'){DMB.asking=b.on?today:'';if(b.on){DMB.mine.old=true;Object.values(DMB.marks).forEach(x=>{if(x[0]!=='o'&&x[1]!==2)x[1]=0;});}}
   if(action==='memberMark'){if(b.s)DMB.marks[b.person]=[b.s,2];else delete DMB.marks[b.person];}
   const roster=typeof demoTermRoster==='function'?demoTermRoster():DEMO_PEOPLE.map((who,i)=>({person:i+3,who}));
-  return {asking:DMB.asking,unlisted:2,people:roster.map(({person,who})=>{
+  const here=roster.length;
+  return {asking:DMB.asking,count:here+4,teacher:1,unlisted:2,over:0,others:[{who:'阿凱',line:'Kai'}],people:roster.map(({person,who})=>{
     const [s,k]=DMB.marks[person]||['',0];return {person,who,line:DMB_LINE[person]??who,pic:'',sid:s?'1130021'+String(person).padStart(2,'0'):'',name:s?who:'',s,answered:!!s&&(!!k||!DMB.asking),byTeacher:k===2,left:false,leftDay:''};
   }).concat(DMB.left)};
 }
