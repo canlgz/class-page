@@ -146,7 +146,7 @@ async function realApi(action,body={}){
 // ---------- demo: the same contract as the server, over made-up rows ----------
 const taipei=(offset=0)=>new Date(Date.now()+8*3600e3+offset*864e5).toISOString().slice(0,10);
 const today=taipei();
-const DEFAULT_SEMESTER_WEEKS=18;
+const DEFAULT_SEMESTER_WEEKS=16;
 const DEMO_PEOPLE=['陳語彤','林柏宇','王子晴','張家豪','李宜蓁','黃品叡'];
 const FAKE=[
  [0,'10:42','林柏宇','file','第三組_訪談逐字稿.docx'],[0,'10:40','陳語彤','text','老師，我們第二組的簡報已經上傳了，再麻煩確認'],
@@ -171,7 +171,9 @@ FAKE.forEach(r=>{
   if(r.text.includes('https://example.com/streaming-revenue-share-2026'))r.notes=[{key:'ldemostream01',kind:'link',text:'新聞：串流平台怎麼跟創作者分潤'}];
   if(r.text==='請問逐字稿需要標時間碼嗎？')r.notes=[{key:'tdemotimecode',kind:'term',term:'時間碼',text:'標出每句話在錄音第幾分第幾秒的記號'}];
 });
-const demoMeetings=new Map();
+const demoMeetings=new Map(),demoSemesterWeeks=new Map(),demoWeekOnes=new Map();
+Object.defineProperty(demo,'week1',{get:()=>demoWeekOnes.get(demo.course),set:value=>demoWeekOnes.set(demo.course,value)});
+const demoWeeks=()=>demoSemesterWeeks.get(demo.course)??DEFAULT_SEMESTER_WEEKS;
 // Keep the demo's Meet and class time separate for each course.
 function demoMeeting(){
   if(!demoMeetings.has(demo.course))demoMeetings.set(demo.course,{meet:'',schedule:null});
@@ -231,7 +233,7 @@ function demoSummaries(){
         roles:acts[j][0],notes:[{thread:acts[j][1],note:acts[j][2]}],
         repliesTo:j===2?{'陳語彤':2}:j===5?{'張書瑜':1}:{},repliedBy:j===3?{'王品妍':1,'蔡欣妤':2,'許哲維':1,'老師':1}:j===1?{'許哲維':2}:{},
         mentions:{},followed:j===3?4:j===1?1:0,unanswered:i===0&&(j===4||j===1)}));
-    weeks.push({monday:day,w:'W'+(1+(Date.parse(day)-Date.parse(week1))/6048e5),
+    weeks.push({monday:day,w:semesterWeek(week1,day,demoWeeks())||'學期後',
       range:summaryDate(day)+'–'+summaryDate(summaryDay(day,6)),kind:i===0?'live':'final',low,
       stats:{messages,people:people.length,days,peak:{day:summaryDay(day,peakIndex),hour:low?9:14,count:low?2:Math.ceil(days[peakIndex]/3)}},
       lines,summary,people,silent:low?[]:['吳承恩','鄭雅文','劉冠廷'],fresh:i===0&&!refreshed?12:0,loose:low?messages:7,looseDone:i>0,waiting:i===0&&!refreshed,
@@ -256,8 +258,8 @@ async function demoApi(action,b={}){
     if(n.length)r.notes=n;else delete r.notes;}return r;};
   switch(action){
     case 'init':return {course:DEMO_COURSES.find(c=>c[0]===demo.course)[1]===DEMO_COURSES[0][1]?demo.name:DEMO_COURSES.find(c=>c[0]===demo.course)[1],
-      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoNewsInfo==='function'?{news:demoNewsInfo(demo.teacher&&!b.asStudent)}:{}),...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),
-      breaks:demoMeeting().schedule?.breaks||{},notice:breakNotice(demoMeeting().schedule),
+      nickname:demo.nick,teacher:demo.teacher,...(demo.teacher&&!b.asStudent&&typeof demoTermAsk==='function'&&demoTermAsk()?{termSetup:true}:{}),version:'示範',mail:true,...(typeof demoNewsInfo==='function'?{news:demoNewsInfo(demo.teacher&&!b.asStudent)}:{}),...(typeof demoMemberInfo==='function'?{member:demoMemberInfo(demo.teacher&&!b.asStudent)}:{}),hw:typeof demoHwInfo==='function'?demoHwInfo(demo.teacher&&!b.asStudent):{todo:[]},wish:typeof demoWishInfo==='function'?demoWishInfo(demo.teacher&&!b.asStudent,b.wishSeen):{total:0},week1:demo.week1||monday(taipei(-66)),semesterWeeks:demoWeeks(),
+      breaks:demoMeeting().schedule?.breaks||{},notice:breakNotice(demoMeeting().schedule,demo.week1||monday(taipei(-66)),demoWeeks()),
       todos:newTerm?[]:[{text:'帶筆電，下次要現場操作原型',label:'下次上課',day:taipei(6)},{text:'截下期末專題原型介面，寫上進度後上傳到ee',label:'W14',day:taipei(13)}],...(demo.teacher?{forward:demo.forward,week1Auto:!demo.week1,week1Start:taipei(-66)}:{})};
     case 'me':{const m=fake.filter(r=>r.mine);return {messages:m.filter(r=>!r.upload).length,files:m.filter(r=>r.upload).length,last:m.length?{day:m[0].day,time:m[0].time}:null,
       praise:{teacher:1,peers:3,givers:2,left:demo.teacher&&!b.asStudent?null:demo.praiseLeft}};}
@@ -276,7 +278,7 @@ async function demoApi(action,b={}){
     case 'overview':{const t=fake.filter(r=>r.day===today);
       return {today:{messages:t.filter(r=>!r.upload).length,uploads:t.filter(r=>r.upload).length,people:new Set(t.map(r=>r.who)).size,last:t[0]?.time||null},
         week:[-6,-5,-4,-3,-2,-1,0].map(d=>({day:taipei(d),count:fake.filter(r=>r.day===taipei(d)).length})),
-        meet:demoMeeting().meet,schedule:demoMeeting().schedule,semesterWeeks:DEFAULT_SEMESTER_WEEKS,
+        meet:demoMeeting().meet,schedule:demoMeeting().schedule,semesterWeeks:demoWeeks(),
         roster:roster.map(({who,person})=>{const a=fake.filter(r=>r.who===who);return {person,who,messages:a.filter(r=>!r.upload).length,files:a.filter(r=>r.upload).length,last:a[0]?{day:a[0].day,time:a[0].time}:null};})
           .sort((x,y)=>y.messages+y.files-x.messages-x.files)};}
     case 'handin':{const done=[],missing=[];roster.forEach(({who,person})=>{const r=fake.find(x=>x.who===who&&x.upload&&x.day>=b.from&&x.day<=b.to);
@@ -285,7 +287,7 @@ async function demoApi(action,b={}){
     case 'nickname':if(String(b.name).trim().length<2)throw Object.assign(new Error('暱稱至少要兩個字。'),{code:'invalid'});{const old=demo.nick;demo.nick=b.name.trim();fake.forEach(r=>{if(r.mine)r.who=demo.nick;});DEMO_PEOPLE[0]=demo.nick;return {nickname:demo.nick,records:fake.filter(r=>r.mine).length*(old!==demo.nick),replies:0};}
     case 'poke':demo.pokes=[{text:String(b.text).trim(),day:taipei(0),time:'10:05',replies:[]},...(demo.pokes||[])];return {sent:true};
     case 'pokeMine':return {pokes:demo.pokes||(demo.pokes=[{text:'老師，下週的報告可以晚一天交嗎？',day:taipei(-2),time:'21:14',replies:[{text:'可以，週四中午前傳到群組就好。',day:taipei(-1),time:'08:30'}]}])};
-    case 'saveSettings':if(b.name!=null)demo.name=b.name;if(b.forward!=null)demo.forward=b.forward;if(b.week1!=null)demo.week1=b.week1&&monday(b.week1);return {name:demo.name,forward:demo.forward,...(b.week1!=null?{week1:demo.week1||monday(taipei(-66)),week1Auto:!demo.week1}:{})};
+    case 'saveSettings':if(Object.hasOwn(b,'weeks')){if(!Number.isInteger(b.weeks)||b.weeks<4||b.weeks>20)throw Object.assign(new Error('最後一週須為 W4 到 W20。'),{code:'invalid'});demoSemesterWeeks.set(demo.course,b.weeks);}if(b.name!=null)demo.name=b.name;if(b.forward!=null)demo.forward=b.forward;if(b.week1!=null)demo.week1=b.week1&&monday(b.week1);return {name:demo.name,forward:demo.forward,...(b.weeks!=null?{weeks:demoWeeks()}:{}),...(b.week1!=null?{week1:demo.week1||monday(taipei(-66)),week1Auto:!demo.week1}:{})};
     case 'broadcast':return {sent:b.rows.length};
     case 'schedule':{const {schedule}=demoMeeting();
       return {schedule,suggestion:!schedule&&demo.course==='a'?{day:3,start:'13:20',end:'16:20'}:null};}
@@ -304,12 +306,12 @@ async function demoApi(action,b={}){
       demo.openAi={set:true,masked:key.slice(0,9)+'…'+key.slice(-4),usd:3.73};return demo.openAi;}
     case 'breakSave':{
       const meeting=demoMeeting(),breaks={...(meeting.schedule?.breaks||{})};
-      if(!meeting.schedule||monday(b.monday)!==b.monday||b.monday<monday(today)||b.monday>summaryDay(demo.week1||monday(taipei(-66)),(DEFAULT_SEMESTER_WEEKS-1)*7)||!['','off','self','time'].includes(b.kind))throw new Error('請選擇學期內的星期一與上課狀態');
+      if(!meeting.schedule||monday(b.monday)!==b.monday||b.monday<monday(today)||b.monday<(demo.week1||monday(taipei(-66)))||b.monday>summaryDay(demo.week1||monday(taipei(-66)),(demoWeeks()-1)*7)||!['','off','self','time'].includes(b.kind))throw new Error('請選擇學期內的星期一與上課狀態');
       if(b.kind==='time'){if(!breakTimeValid(b))throw new Error('請填寫正確的開始與結束時間，上課長度須為 30 分鐘到 8 小時。');if(b.start===meeting.schedule.start&&b.end===meeting.schedule.end)throw new Error('時段和平常相同，請改選照常上課。');}
       if(b.kind)breaks[b.monday]={kind:b.kind,note:String(b.note||'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80)};else delete breaks[b.monday];
       if(b.kind==='time')Object.assign(breaks[b.monday],{start:b.start,end:b.end});
       const {breaks:old,...base}=meeting.schedule;meeting.schedule={...base,...(Object.keys(breaks).length?{breaks}:{})};
-      return {schedule:meeting.schedule,notice:breakNotice(meeting.schedule)};}
+      return {schedule:meeting.schedule,notice:breakNotice(meeting.schedule,demo.week1||monday(taipei(-66)),demoWeeks())};}
     case 'scheduleSave':{
       const {day,start,end}=b,minutes=t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)?+t.slice(0,2)*60+ +t.slice(3):NaN;
       const duration=minutes(end)-minutes(start);
@@ -397,7 +399,13 @@ let seq=0;                       // a slow answer must not overwrite a newer scr
 const dayLabel=d=>d===today?'今天':d.slice(0,4)===today.slice(0,4)?d.slice(5):d;
 // Semester week: W1 is the week of info.week1 (a Monday), worked out by the server per class.
 const monday=d=>{const t=new Date(d+'T00:00:00Z');return new Date(t-((t.getUTCDay()+6)%7)*864e5).toISOString().slice(0,10);};
-const week=d=>{const w1=S.info&&S.info.week1;if(!w1||d<w1)return '';return 'W'+(Math.round((Date.parse(monday(d))-Date.parse(w1))/864e5/7)+1);};
+const semesterLength=()=>S.info?.semesterWeeks??S.semesterWeeks??DEFAULT_SEMESTER_WEEKS;
+function semesterWeek(w1,d,weeks){
+  if(!w1||!d||d<w1)return '';
+  const n=Math.round((Date.parse(monday(d))-Date.parse(w1))/6048e5)+1;
+  return n<=weeks?'W'+n:'';
+}
+const week=d=>semesterWeek(S.info?.week1,d,semesterLength());
 const dayWeek=d=>dayLabel(d)+(week(d)?`<span class="wk">${week(d)}</span>`:'');
 const when=t=>t?dayLabel(t.day)+' '+t.time:'—';
 
@@ -664,36 +672,39 @@ function breakItem(schedule,date){
   return item&&(['off','self'].includes(item.kind)||(item.kind==='time'&&breakTimeValid(item)))?item:null;
 }
 function breakOn(schedule,date){const item=breakItem(schedule,date);return item?.kind==='time'?{...schedule,start:item.start,end:item.end}:schedule;}
-function breakSession(schedule){
+function breakSession(schedule,w1=S.info?.week1,weeks=semesterLength()){
   if(!schedule)return null;
   const {day}=schedule,now=new Date(Date.now()+8*3600e3),stamp=now.toISOString(),current=stamp.slice(0,10);
   let offset=(day%7-now.getUTCDay()+7)%7;
   if(offset===0&&stamp.slice(11,16)>=breakOn(schedule,current).end)offset=7;
-  let date=summaryDay(current,offset);
-  while(['off','self'].includes(breakItem(schedule,date)?.kind))date=summaryDay(date,7);
+  let date=summaryDay(current,offset),first=monday(current);
+  const until=w1?summaryDay(w1,weeks*7-1):'';
+  if(w1&&current<w1){first=w1;date=summaryDay(w1,day-1);}
+  while((!until||date<=until)&&['off','self'].includes(breakItem(schedule,date)?.kind))date=summaryDay(date,7);
   const skipped=[];
-  for(let m=monday(current);m<monday(date);m=summaryDay(m,7)){
+  for(let m=first;m<monday(date)&&(!until||m<=until);m=summaryDay(m,7)){
     const item=breakItem(schedule,m);if(item&&item.kind!=='time')skipped.push({monday:m,date:summaryDay(m,day-1),...item});
   }
+  if(until&&date>until)return {ended:true,date:'',week:'',today:false,skipped};
   const applicable=breakOn(schedule,date),item=breakItem(schedule,date);
-  return {date,start:applicable.start,end:applicable.end,skipped,today:date===current,...(item?.kind==='time'?{changed:{start:schedule.start,end:schedule.end,note:item.note}}:{})};
+  return {date,week:semesterWeek(w1,date,weeks),start:applicable.start,end:applicable.end,skipped,today:date===current,...(item?.kind==='time'?{changed:{start:schedule.start,end:schedule.end,note:item.note}}:{})};
 }
 function breakNextLine(session){
-  const w=week(session.date).slice(1);
-  if(session.skipped.length&&S.info?.week1&&(!w||+w>(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)))return '這學期沒有下一次上課了';
-  return `${session.today?'今天上課':'下次上課'}：${todoDay(session.date)}${session.start}–${session.end}${w&&+w<=(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)?`・第 ${w} 週`:''}${session.changed?`（改時間，平常 ${session.changed.start}–${session.changed.end}）${session.changed.note?'：'+session.changed.note:''}`:''}`;
+  if(session.ended)return '這學期沒有下一次上課了';
+  const w=session.week.slice(1);
+  return `${session.today?'今天上課':'下次上課'}：${todoDay(session.date)}${session.start}–${session.end}${w?`・第 ${w} 週`:''}${session.changed?`（改時間，平常 ${session.changed.start}–${session.changed.end}）${session.changed.note?'：'+session.changed.note:''}`:''}`;
 }
-function breakNotice(schedule){
-  const session=breakSession(schedule);if(!session)return '';
+function breakNotice(schedule,w1=S.info?.week1,weeks=semesterLength()){
+  const session=breakSession(schedule,w1,weeks);if(!session)return '';
   const current=monday(taipei(0)),items=[...session.skipped],seen=new Set(items.map(i=>i.monday));
-  const add=m=>{const item=breakItem(schedule,m);if(!item)return null;if(!seen.has(m)){items.push({monday:m,date:summaryDay(m,schedule.day-1),...item});seen.add(m);}return item;};
+  const add=m=>{if(w1&&(m<w1||m>summaryDay(w1,weeks*7-1)))return null;const item=breakItem(schedule,m);if(!item)return null;if(!seen.has(m)){items.push({monday:m,date:summaryDay(m,schedule.day-1),...item});seen.add(m);}return item;};
   // A changed time of the next class is said once, on the last line.
   const next=session.changed?monday(session.date):'';
   for(let m=summaryDay(current,7);m!==next;m=summaryDay(m,7)){const item=add(m);if(!item||item.kind==='time')break;}
-  if(!items.length&&!session.changed)return '';
+  if(!items.length&&!session.changed&&!session.ended)return '';
   return items.sort((a,b)=>a.monday<b.monday?-1:1).map(item=>{
     const prefix=item.monday===current?'本週 ':item.monday===summaryDay(current,7)?'下週 ':'';
-    const w=week(item.date).slice(1);
+    const w=semesterWeek(w1,item.date,weeks).slice(1);
     return `${prefix}${todoDay(item.date)}${!prefix&&w?`・第 ${w} 週`:''}${item.kind==='time'?`改為 ${item.start}–${item.end}`:item.kind==='off'?'不上課':'改為自主探究，不集合上課'}${item.note?'：'+item.note:''}`;
   }).concat(breakNextLine(session)).join('\n');
 }
@@ -705,13 +716,13 @@ function paintBreakNotice(){
 function updateBreaks(schedule,notice){
   S.schedule=schedule;if(S.overviewData)S.overviewData={...S.overviewData,schedule};if(S.scheduleView)S.scheduleView={...S.scheduleView,schedule};
   if(!S.info)return;S.info.breaks=schedule?.breaks||{};
-  S.info.notice=notice===undefined?breakNotice(schedule):notice;paintBreakNotice();paintBreakSettings();
+  S.info.notice=notice===undefined?breakNotice(schedule):notice;paintBreakNotice();paintBreakSettings();paintSemesterSettings();
 }
 function meetSessionLine(){
   const session=breakSession(S.schedule);if(!session)return '';
   const notice=breakNotice(S.schedule);if(notice)return notice;
-  const w=week(session.date).slice(1),time=`${session.start}–${session.end}`;
-  return (session.today?`今天上課：${time}`:`本次上課：${todoDay(session.date)}${time}`)+(w&&+w<=S.semesterWeeks?`・第 ${w} 週`:'');
+  const w=session.week.slice(1),time=`${session.start}–${session.end}`;
+  return (session.today?`今天上課：${time}`:`本次上課：${todoDay(session.date)}${time}`)+(w?`・第 ${w} 週`:'');
 }
 function breakWeekLabel(w,detail=false){
   const item=S.info.breaks?.[w.monday];if(!item)return '';
@@ -720,10 +731,11 @@ function breakWeekLabel(w,detail=false){
 function paintBreakSettings(){
   const box=$('breakSettings');if(!box||!asTeacher())return;
   if(!S.schedule){box.innerHTML='<p class="hint">請先設定上課時間。</p>';return;}
-  const first=monday(taipei(0)),end=S.info.week1?summaryDay(S.info.week1,(S.semesterWeeks||DEFAULT_SEMESTER_WEEKS)*7):summaryDay(first,8*7),rows=[];
+  const current=monday(taipei(0)),first=S.info.week1&&S.info.week1>current?S.info.week1:current,end=S.info.week1?summaryDay(S.info.week1,semesterLength()*7):summaryDay(first,8*7),rows=[];
   for(let m=first;m<end;m=summaryDay(m,7)){
     const item=S.info.breaks?.[m];rows.push(`<button type="button" class="break-row" data-break-week="${esc(m)}"><span>${esc(week(m))}・${esc(todoDay(summaryDay(m,S.schedule.day-1)))}</span><b>${item?item.kind==='time'?esc(item.start+'–'+item.end):item.kind==='off'?'不上課':'自主探究':'照常上課'}</b></button>`);
   }
+  if(!rows.length){box.innerHTML='<p class="hint">這學期的課都上完了，沒有可以調整的週次。</p>';S.breakScroll=false;return;}
   box.innerHTML=rows.slice(0,6).join('')+(rows.length>6?`<details><summary>其餘 ${rows.length-6} 週</summary>${rows.slice(6).join('')}</details>`:'')+'<p class="hint">要把這週併到下週：這週選不上課或自主探究，下週選改時間。機器人不會主動在群組發訊息；要告訴同學，在群組打 //回顧 或 //線上。</p>';
   if(S.breakScroll){S.breakScroll=false;box.scrollIntoView({block:'start'});}
 }
@@ -774,7 +786,7 @@ function meetCard(){
       <button type="button" class="btn${S.schedule?' primary':''} grow" data-goto="roll">${ic('pin')}點名</button>
       ${S.meet?'<button type="button" class="btn grow" data-meetshare>在群組打 //線上</button>':''}</div>
     ${S.meet?'<p class="hint">在群組打 //線上，就會貼出會議卡片。</p>':''}
-    ${next&&asTeacher()?'<button type="button" class="linkbtn" style="padding-left:0;min-height:44px" data-breakopen>這週不上課或改時間？</button>':''}</div>
+    ${next&&asTeacher()&&(!session.ended||session.skipped.length)?'<button type="button" class="linkbtn" style="padding-left:0;min-height:44px" data-breakopen>這週不上課或改時間？</button>':''}</div>
     <details class="fold" id="meetFold" style="margin-top:8px" ${S.meetEdit?'open':''}><summary data-tone="hand"><span class="entry-icon" aria-hidden="true">🎥</span><span class="entry-text"><b>Google Meet</b><span class="hint">${S.meet?'連結已經存好':'還沒有會議連結'}</span></span>${ic('chev','i chev')}</summary>
       <div class="fold-body">${editing?form:saved}</div></details></section>`;
 }
@@ -1300,7 +1312,7 @@ const VIEW={
     const paintHome=(o,keepFolds=false)=>{
       const openIds=keepFolds?['meetFold','memberFold','rosterFold','weekFold'].filter(id=>$(id)?.open):[];
       const max=Math.max(1,...o.week.map(w=>w.count));S.meet=o.meet||'';S.schedule=o.schedule;
-      S.semesterWeeks=o.semesterWeeks??DEFAULT_SEMESTER_WEEKS;S.meetEdit=false;
+      S.semesterWeeks=S.info.semesterWeeks??o.semesterWeeks??DEFAULT_SEMESTER_WEEKS;S.meetEdit=false;
       main.innerHTML=`${meetCard()}
         <h2>同學互動<span class="count" id="homeDue" role="status"></span></h2>
         <div class="rows" id="homeRows">${entry({icon:'💬',tone:'ask',title:'還沒有人回應的提問',due:true,attrs:'id="homeAsk" hidden'})}${typeof hwTeacherEntry==='function'?hwTeacherEntry():''}${
@@ -1372,10 +1384,42 @@ const VIEW={
 // 設定 in five groups. A group asks the server for its parts the first time it is opened.
 const SET_LOAD={
   class:()=>loadSchedule($('scheduleSettings')),
+  term:()=>setLoad('class'),
   play(){loadLucky($('luckySettings'));loadPraise($('praiseStats'));loadWishNudge($('wishNudgeSettings'));if(typeof loadSeedSwitch==='function')loadSeedSwitch($('seedSettings'));},
   ai(){loadNotes($('notesSettings'));loadOpenAi($('openAiSettings'));}
 };
 function setLoad(id){const box=$('set-'+id);if(!box||box.dataset?.loaded)return;if(box.dataset)box.dataset.loaded='1';return SET_LOAD[id]?.();}
+function semesterDate(day){return Number(day.slice(5,7))+'/'+Number(day.slice(8));}
+function semesterRange(w1,weeks){
+  if(!w1)return '';
+  const first=monday(w1),last=summaryDay(first,(weeks-1)*7);
+  return semesterDate(last)+'–'+semesterDate(summaryDay(last,6));
+}
+function semesterOptions(w1,selected){
+  return Array.from({length:17},(_,i)=>{
+    const w=i+4,range=semesterRange(w1,w);
+    return `<option value="${w}" ${w===selected?'selected':''}>W${w}${range?'（'+range+'）':''}</option>`;
+  }).join('');
+}
+function semesterDescription(w1,weeks,schedule=null){
+  if(!w1)return '';
+  const first=monday(w1),last=summaryDay(first,weeks*7-1);
+  let line=`W1 ${semesterDate(first)} 起，W${weeks} ${semesterDate(last)} 結束`;
+  if(schedule){
+    let day=summaryDay(first,(weeks-1)*7+schedule.day-1);
+    while(day>=first&&['off','self'].includes(breakItem(schedule,day)?.kind))day=summaryDay(day,-7);
+    line+=day>=first?'；最後一堂課 '+todoDay(day):'；這學期沒有安排上課';
+  }
+  return line;
+}
+// The options are rebuilt only when W1 changes, so an open picker is never replaced under the finger.
+function paintSemesterSettings(){
+  const select=$('semesterWeeks'),hint=$('semesterHint'),first=$('week1');
+  if(!select||!hint||!first)return;
+  const weeks=+select.value||semesterLength();
+  if(select.dataset?.week1!==first.value){select.innerHTML=semesterOptions(first.value,weeks);if(select.dataset)select.dataset.week1=first.value;}
+  hint.textContent=semesterDescription(first.value,weeks,S.schedule);
+}
 const setGroups=()=>[
   {id:'class',icon:'🗓',tone:'hand',title:'上課安排',hint:'上課時間、停課、自主探究、改時間',body:`
       <section><h3>上課時間</h3><div id="scheduleSettings"></div></section>
@@ -1388,7 +1432,7 @@ const setGroups=()=>[
   {id:'ai',icon:'🤖',tone:'me',title:'AI 與花費',hint:'歷程補充、OpenAI 帳單',body:`
       <section><h3>📎 歷程補充</h3><div id="notesSettings"></div></section>
       <section><h3>OpenAI 花費</h3><div id="openAiSettings"></div></section>`},
-  {id:'term',icon:'🎓',tone:'wish',title:'課程與學期',hint:'群組名稱、轉訊、第一週、開新學期',body:`
+  {id:'term',icon:'🎓',tone:'wish',title:'課程與學期',hint:'群組名稱、轉訊、第一週'+(S.info.semesterWeeks!=null?'、最後一週 W'+semesterLength():'')+'、開新學期',body:`
       <section><form class="card" id="setForm" novalidate>
         <label class="f" for="gname" style="margin-top:0">群組名稱</label>
         <input class="t" id="gname" value="${esc(S.info.course)}" maxlength="60" aria-describedby="gnameHelp">
@@ -1402,6 +1446,9 @@ const setGroups=()=>[
         <p class="hint" id="week1Help">${S.info.week1Auto
           ?(S.info.week1Start?`自動判斷：這學期第一筆紀錄是 ${S.info.week1Start}（超過四週沒有紀錄就視為新學期）。不對的話選一個日期，會以那一週的星期一為 W1。<br>W1 之前的紀錄和學生不會出現在課堂頁面，但仍保留在試算表裡。`:'這堂課還沒有紀錄。')
           :`你指定的。W1 之前的紀錄和學生不會出現在課堂頁面，但仍保留在試算表裡。<button type="button" class="linkbtn" data-week1auto style="padding-left:0">改回自動判斷</button>`}</p>
+        ${S.info.semesterWeeks!=null?`<label class="f" for="semesterWeeks">最後一週</label>
+        <select class="t" id="semesterWeeks" data-week1="${S.info.week1||''}" aria-describedby="semesterHint">${semesterOptions(S.info.week1,semesterLength())}</select>
+        <p class="hint" id="semesterHint">${esc(semesterDescription(S.info.week1,semesterLength(),S.schedule))}</p>`:''}
         <button class="btn primary block" style="margin-top:16px" type="submit">儲存設定</button>
       </form></section>
       <section id="termSettings" hidden></section>`},
@@ -1614,9 +1661,10 @@ async function castDialog(){
 // ---------- events ----------
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;S.summaryView='';S.day='';S.select=false;S.picked.clear();render();main.focus({preventScroll:true});});
 let deb;
-main.addEventListener('input',e=>{if(e.target.id!=='q')return;S.q=e.target.value;clearTimeout(deb);const go=()=>{if(S.tab==='log')fillList($('list'),logParams(),LOG_EMPTY);};if(!S.q||S.logCache.has(JSON.stringify(logParams())))go();else deb=setTimeout(go,220);});
+main.addEventListener('input',e=>{if(e.target.id==='week1'||e.target.id==='semesterWeeks')paintSemesterSettings();if(e.target.id!=='q')return;S.q=e.target.value;clearTimeout(deb);const go=()=>{if(S.tab==='log')fillList($('list'),logParams(),LOG_EMPTY);};if(!S.q||S.logCache.has(JSON.stringify(logParams())))go();else deb=setTimeout(go,220);});
 main.addEventListener('change',async e=>{
   const t=e.target;
+  if(t.id==='week1'||t.id==='semesterWeeks')paintSemesterSettings();
   if(t.dataset.pick){
     const id=+t.dataset.pick;
     if(t.checked&&S.picked.size>=5){t.checked=false;return toast('一次最多廣播 5 則','alert');}
@@ -1749,7 +1797,7 @@ main.addEventListener('click',async e=>{
   else if('select' in d){S.select=!S.select;S.picked.clear();render();}
   else if('person' in d){S.person={id:+d.person,name:d.name};S.kind='all';S.q='';S.tab='log';render();}
   else if('cast' in d){castDialog();}
-  else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;dropLogCache();S.summaryData=null;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
+  else if('week1auto' in d){busy(t,async()=>{try{const r=await api('saveSettings',{week1:''});S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;S.info.notice=breakNotice(S.schedule);dropLogCache();S.summaryData=null;render();toast('已改回自動判斷：W1 從 '+r.week1+' 那一週開始');}catch(error){toast(error.message,'alert');}});}
   else if('retry' in d){if(d.retry==='summary')loadSummary(seq);else if(d.retry==='courses')loadCourses();else if(d.retry==='lucky')luckyMine();else d.retry==='boot'?boot():render();}
   else if('more' in d){
     const box=$('list'),params={...JSON.parse(box.dataset.params),offset:+d.more},label=t.innerHTML;
@@ -1819,12 +1867,19 @@ main.addEventListener('submit',e=>{
     if(name!==S.info.course)change.name=name;
     if(forward!==S.info.forward)change.forward=forward;
     const w1=$('week1').value;if(w1&&w1!==S.info.week1)change.week1=w1;
+    if(S.info.semesterWeeks!=null&&$('semesterWeeks')&&+$('semesterWeeks').value!==S.info.semesterWeeks)change.weeks=+$('semesterWeeks').value;
     if(!Object.keys(change).length)return toast('沒有需要儲存的變更');
     if(change.name!==undefined&&name.length<2)return fail('gnameErr','gname','群組名稱至少要兩個字。');
     busy(btn,async()=>{try{const r=await api('saveSettings',change);
         if(r.name!==undefined){S.info.course=r.name;$('gname').value=r.name;}if(r.forward!==undefined)S.info.forward=r.forward;
         if(r.week1!==undefined){S.info.week1=r.week1;S.info.week1Auto=r.week1Auto;dropLogCache();S.summaryData=null;}
-        S.courses=null;foldHint('courseFold','目前：'+S.info.course);header();clear('gnameErr','gname');toast('設定已儲存');if(r.week1!==undefined)render();}
+        if(r.weeks!==undefined){S.info.semesterWeeks=r.weeks;S.semesterWeeks=r.weeks;dropLogCache();S.summaryData=null;}
+        if(r.week1!==undefined||r.weeks!==undefined){
+          S.info.notice=breakNotice(S.schedule);
+          try{const info=await api('init');S.info.todos=info.todos;S.info.notice=info.notice;S.info.breaks=info.breaks||{};}
+          catch(error){/* The saved settings are already reflected locally. */}
+        }
+        S.courses=null;foldHint('courseFold','目前：'+S.info.course);header();clear('gnameErr','gname');toast('設定已儲存');if(r.week1!==undefined||r.weeks!==undefined)render();}
       catch(error){fail('gnameErr','gname',error.message);}});
   }
 });
@@ -1851,7 +1906,7 @@ async function boot(tab){
       auth.course=new URLSearchParams(location.search).get('c')||'';
       if(!auth.course)throw Object.assign(new Error('請在課堂群組 @機器人 叫出選單，再從選單開啟這個頁面。'),{code:'no_course'});
     }
-    S.info=await api('init');
+    S.info=await api('init');S.semesterWeeks=S.info.semesterWeeks??DEFAULT_SEMESTER_WEEKS;
     // ?tab=me from the menu's nickname line; only a tab this person has.
     // The teacher has no 我的 tab: their nickname is in 設定, so ?tab=me opens it there.
     // ?as=student from the teacher's //學生選單 preview: the teacher opens the page as a student would.
@@ -1881,10 +1936,10 @@ async function boot(tab){
 }
 </script>
 <script src="roll.js?v=dfd7c51c2a"></script>
-<script src="wish.js?v=5bb70255b8"></script>
-<script src="news.js?v=f1cecb6876"></script>
+<script src="wish.js?v=9184681f29"></script>
+<script src="news.js?v=adb706929f"></script>
 <script src="seed.js?v=2e0a6772e6"></script>
-<script src="term.js?v=04068d43b1"></script>
+<script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=661e90be0b"></script>
 <script src="hand.js?v=9d4d8d5272"></script>
 <script src="members.js?v=ccd7c84c0a"></script>

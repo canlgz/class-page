@@ -76,6 +76,7 @@ function termDialog(box,v){
       <label class="f" for="termMonday">新學期第一週</label>
       <input class="t" id="termMonday" type="date" min="${taipei(-60)}" max="${taipei(200)}" value="${esc(v.monday)}" required aria-describedby="termMondayHint">
       <p class="hint" id="termMondayHint">選那一週的任一天，會從星期一開始算。</p>
+      <p class="hint" id="termSemesterHint">${esc(semesterDescription(v.monday,semesterLength()))}</p>
       <ul>
         <li>訊息、名冊、點名、作業、願望、種子和摘要會封存，只有老師看得到。</li>
         <li>上傳的檔案會留在雲端硬碟。上課時間和功能開關會保留，會議連結要重新產生。</li>
@@ -85,6 +86,7 @@ function termDialog(box,v){
       <p class="err" id="termDialogError" role="alert" tabindex="-1" hidden></p>
       <div class="row"><button type="button" class="btn" data-close>取消</button><button type="submit" id="termSubmit" class="btn primary">封存並開始</button></div>
     </form>`,()=>!termWorking);
+  $('termMonday').addEventListener('input',()=>{$('termSemesterHint').textContent=semesterDescription($('termMonday').value,semesterLength());});
   $('termForm').addEventListener('submit',e=>{
     e.preventDefault();
     termStart(box,$('termMonday').value,$('termSubmit'),$('termDialogError'),close);
@@ -139,7 +141,7 @@ async function termStart(box,monday,button,errorBox,close){
 const demoTerms=new Map(),demoSetups=new Map(),demoLegacyTrees=new Map(),demoLegacyRemoved=new Map();
 const demoTermAsk=()=>QUERY.has('newclass')&&demo.course==='a'&&!demoSetups.has(demo.course)&&!demoTermState();
 const demoLegacy=()=>demoLegacyTrees.get(demo.course)||[];
-const demoSource={code:'b',name:'上一屆的課程',last:taipei(-120),people:24,messages:86,hw:3,waiting:2};
+const demoSource={code:'b',name:'上一屆的課程',last:taipei(-120),people:24,messages:86,hw:3,waiting:2,weeks:DEFAULT_SEMESTER_WEEKS};
 function demoLegacyRemove(id){
   demoLegacyRemoved.set(demo.course,new Set([...(demoLegacyRemoved.get(demo.course)||[]),id]));
   demoLegacyTrees.set(demo.course,demoLegacy().filter(item=>item.id!==id));
@@ -174,7 +176,7 @@ function demoTerm(action,b){
   const state=demoTermState(),setup=demoSetups.get(demo.course),old=state?.old||[],terms=state?.terms||[],rows=state?.cutover?[]:FAKE;
   const validDay=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=taipei(-60)&&day<=taipei(200)&&
     Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
-  if(action==='termSetupInfo')return {ask:demoTermAsk(),monday:monday(taipei()),courses:setup||state?[]:[demoSource],
+  if(action==='termSetupInfo')return {ask:demoTermAsk(),monday:monday(taipei()),courses:setup||state?[]:[{...demoSource,weeks:demoSemesterWeeks.get(demo.course)??demoSemesterWeeks.get(demoSource.code)??demoSource.weeks}],
     done:setup?{kind:setup.kind,from:setup.from?demoSource.name:'',closing:false}:null,
     ...(b.preview||b.from===demoSource.code?{preview:demoSource}:{})};
   if(action==='termSetupSave'){
@@ -183,7 +185,7 @@ function demoTerm(action,b){
       fail('invalid','請選擇課程和第一週日期。');
     const next={kind:b.kind,from:b.kind==='continue'};
     demoSetups.set(demo.course,next);
-    if(next.from)demoLegacyImport(demoPreviousSeeds);
+    if(next.from){demoLegacyImport(demoPreviousSeeds);if(!demoSemesterWeeks.has(demo.course))demoSemesterWeeks.set(demo.course,demoSemesterWeeks.get(demoSource.code)??demoSource.weeks);}
     if(next.from&&b.close===true)demoCloseTerm(next,terms);
     demo.week1=monday(b.monday);
     demoTerms.set(demo.course,{terms,old});
@@ -315,13 +317,19 @@ async function termSetupDialog(){
       </div>
       <label class="f" for="termSetupMonday">第一週日期</label>
       <input class="t" type="date" id="termSetupMonday" min="${taipei(-60)}" max="${taipei(200)}" value="${esc(v.monday)}" required>
-      <p class="hint">選那一週的任一天，會從星期一開始算。</p>`}
+      <p class="hint">選那一週的任一天，會從星期一開始算。</p><p class="hint" id="termSetupSemesterHint">${esc(semesterDescription(v.monday,semesterLength()))}</p>`}
       <div class="row"><button type="button" class="btn" data-close>取消</button>
         <button type="submit" class="btn primary" id="termChangeSubmit">${v.resume?'繼續完成':'儲存設定'}</button></div></form>`;
     const form=$('termSetupForm'),from=v.resume?null:$('termFrom');
     if(from){
       const kind=()=>form.querySelector('[name=termKind]:checked').value;
+      const paintTermSemester=()=>{
+        const source=kind()==='continue'?v.courses.find(c=>c.code===from.value):null;
+        $('termSetupSemesterHint').textContent=semesterDescription($('termSetupMonday').value,source?.weeks??semesterLength());
+      };
+      form.addEventListener('input',paintTermSemester);
       form.addEventListener('change',()=>{
+        paintTermSemester();
         $('termSource').hidden=kind()!=='continue';
         from.disabled=kind()!=='continue';from.required=!from.disabled;
       });

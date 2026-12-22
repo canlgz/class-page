@@ -368,7 +368,7 @@ document.addEventListener('click',function(e){
 // Offline examples. No fetches, including for cover art.
 function demoNewsDate(day=taipei()){
   var n=1+(Date.parse(monday(day))-Date.parse(demo.week1||monday(taipei(-66))))/6048e5;
-  return {day,week:n>0&&n<=DEFAULT_SEMESTER_WEEKS?n:0};
+  return {day,week:n>0&&n<=demoWeeks()?n:0};
 }
 function demoNewsState(){
   var key=demo.course+(typeof demoTermState==='function'&&demoTermState()?.cutover?'.next':'');

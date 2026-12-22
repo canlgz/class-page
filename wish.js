@@ -192,7 +192,7 @@ $('wishNotice').addEventListener('click',wishClick);
 // Demo storage is private to this module and course. Project exactly the server's public fields.
 const demoWishTrees=new Map();
 let demoWishSeq=100;
-function demoWishWeek(day){const first=demo.week1||monday(taipei(-66));return day<first?monday(day):'W'+(Math.round((Date.parse(monday(day))-Date.parse(first))/6048e5)+1);}
+function demoWishWeek(day){const first=demo.week1||monday(taipei(-66));return semesterWeek(first,day,demoWeeks())||monday(day);}
 function demoWishStore(){
   if(!demoWishTrees.has(demo.course))demoWishTrees.set(demo.course,[
     {id:'a000000000000001',owner:'other',text:'我希望可以多看一些業界的真實案例',day:taipei(-2),week:demoWishWeek(taipei(-2)),hearts:8,hearted:false,status:'heard',note:'下週會帶兩個案例和大家討論。'},
