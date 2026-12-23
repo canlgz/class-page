@@ -117,6 +117,8 @@ const VENT_TONGUE='<path d="M-28-9h56q-4 23-28 23t-28-23Z" fill="#7c2f2d"/><path
 const VENT_SOLE='<path d="M-13-30C-4-38 12-36 15-22 17-10 11-2 12 10 13 24 8 34-2 34-13 34-16 24-15 10-14-4-20-18-13-30Z" fill="#2f6fd0" opacity=".28"/><path d="M-13-30C-4-38 12-36 15-22 17-10 11-2 12 10 13 24 8 34-2 34-13 34-16 24-15 10-14-4-20-18-13-30ZM-10-22L10-22M-11-13L10-13M-10-4L8-4M-10 6L7 6M-10 15L8 15M-8 24L5 24" fill="none" stroke="#2557a8" stroke-width="2.6" opacity=".75"/>';
 const VENT_AFRO=Array.from({length:13},(_,i)=>{const a=Math.PI*(1.06-i*.0935);return `<circle cx="${(150+66*Math.cos(a)).toFixed(1)}" cy="${(98-64*Math.sin(a)).toFixed(1)}" r="${[27,23,29,24][i%4]}"/>`;}).join('');
 const VENT_SMOKE='<g fill="#d7dbe0" opacity=".55"><circle cx="86" cy="26" r="10"/><circle cx="74" cy="8" r="13"/><circle cx="218" cy="22" r="9"/><circle cx="231" cy="4" r="12"/></g>';
+// Small things keep clear of the words on the blackboard: x is for a head that leans to the right.
+const ventAway=(dir,x)=>dir>0?x:300-x;
 const ventDizzy=(...at)=>`<g class="vent-dizzy">${at.map(([x,y,e,size=22])=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}">${e}</text>`).join('')}</g>`;
 const VENT_ENDS=[
   {id:'mix',name:'原地爆炸',noun:'沙包',say:'轟！我在哪？我是誰？今天幾號？',skin:'#d99c88',hair:'#231c1a',board:'#264a3c',back:ventRays('#ff9d3c',.42),nose:'red',
@@ -168,7 +170,7 @@ const VENT_ENDS=[
     mouth:'<path d="M0-16C14-16 15 0 13 16 11 34-11 34-13 16-15 0-14-16 0-16Z" fill="#171c38"/>',
     crown:()=>ventSpikes('#f4f7ff','#a9b7dc')+'<path d="M100 86L96 40M126 74L128 16M156 70L158 8M184 76L190 20M206 88L214 44" stroke="#c9d3ee" stroke-width="3" stroke-linecap="round"/>',
     // The soul has taken the glasses along.
-    above:(seed,dir,pose)=>`<g opacity=".93" transform="${pose?'translate(200 200) scale(.56)':`${dir>0?'translate(300 0) scale(-1 1) ':''}translate(152 206) scale(.8)`} translate(-152 -206)">`+'<path d="M152 206C196 206 214 178 210 132 206 98 198 84 200 56 204 18 226 4 248 6 276 8 294 32 290 70 284 132 238 226 152 206Z" fill="#fff" stroke="#9fc1ee" stroke-width="2.4"/><ellipse cx="247" cy="-8" rx="26" ry="7" fill="none" stroke="#ffd23e" stroke-width="5"/><g fill="#cfe6ff" fill-opacity=".6" stroke="#55606b" stroke-width="3"><circle cx="230" cy="48" r="13"/><circle cx="262" cy="48" r="13"/><path d="M243 46h6" /></g><path d="M223 48q7 6 14 0M255 48q7 6 14 0M238 72q8 8 16 0" fill="none" stroke="#3b4a6b" stroke-width="3.200" stroke-linecap="round"/><path d="M204 96q-18 0-24-14M282 98q12 2 12-12" fill="none" stroke="#9fc1ee" stroke-width="9" stroke-linecap="round"/></g>',
+    above:(seed,dir,pose)=>`<g opacity=".93" transform="${pose?'translate(200 200) scale(.56)':`${dir>0?'translate(300 0) scale(-1 1) ':''}translate(152 206) scale(.74)`} translate(-152 -206)">`+'<path d="M152 206C196 206 214 178 210 132 206 98 198 84 200 56 204 18 226 4 248 6 276 8 294 32 290 70 284 132 238 226 152 206Z" fill="#fff" stroke="#9fc1ee" stroke-width="2.4"/><ellipse cx="247" cy="-8" rx="26" ry="7" fill="none" stroke="#ffd23e" stroke-width="5"/><g fill="#cfe6ff" fill-opacity=".6" stroke="#55606b" stroke-width="3"><circle cx="230" cy="48" r="13"/><circle cx="262" cy="48" r="13"/><path d="M243 46h6" /></g><path d="M223 48q7 6 14 0M255 48q7 6 14 0M238 72q8 8 16 0" fill="none" stroke="#3b4a6b" stroke-width="3.200" stroke-linecap="round"/><path d="M204 96q-18 0-24-14M282 98q12 2 12-12" fill="none" stroke="#9fc1ee" stroke-width="9" stroke-linecap="round"/></g>',
     body:'<path d="M44 356q2-92 74-102h64q72 10 74 102Z" fill="#9fb2dd" opacity=".45"/>'},
   {id:'roach',name:'變形記',noun:'昆蟲',say:'一早醒來，我發現自己變成了…',skin:'#c08b58',hair:'#5a3216',clean:true,board:'#5a4326',
     back:'<g stroke="#6e5432" stroke-width="12"><path d="M8 90L90 8M8 170L170 8M8 250L250 8M66 270L292 44M146 270L292 124M226 270L292 204"/></g><circle cx="264" cy="60" r="15" fill="#d3392f"/><path d="M264 47q0-9 7-11" stroke="#3f7a45" stroke-width="3" fill="none"/>',
@@ -176,22 +178,22 @@ const VENT_ENDS=[
     eye:()=>'<ellipse rx="16" ry="20" fill="#2d1a0c" stroke="#1a0e06" stroke-width="2"/><g fill="#8a5a2c"><circle cx="-7" cy="-8" r="2.600"/><circle cx="1" cy="-10" r="2.600"/><circle cx="8" cy="-6" r="2.600"/><circle cx="-9" cy="1" r="2.600"/><circle cx="0" cy="0" r="2.600"/><circle cx="9" cy="3" r="2.600"/><circle cx="-5" cy="10" r="2.600"/><circle cx="4" cy="11" r="2.600"/></g><ellipse cx="-5" cy="-11" rx="4" ry="3" fill="#fff" opacity=".8"/>',brow:'',nose:'',stubble:false,glasses:[0,1],
     mouth:'<path d="M-6-14C-34-12-34 14-14 26-18 8-10 0 0-2ZM6-14C34-12 34 14 14 26 18 8 10 0 0-2Z" fill="#5a3216" stroke="#2d1a0c" stroke-width="2" stroke-linejoin="round"/><ellipse cy="-6" rx="9" ry="6" fill="#2d1a0c"/>',
     crown:()=>'<path d="M130 40C116-6 78-20 34 4M170 40C184-6 222-20 266 4" fill="none" stroke="#2d1a0c" stroke-width="5" stroke-linecap="round"/><path d="M76 116C66 50 106 22 150 22s84 28 74 94Q150 78 76 116Z" fill="#7a4419" stroke="#3c2009" stroke-width="2.600"/><path d="M150 24V92M106 44Q98 66 98 96M194 44Q202 66 202 96" fill="none" stroke="#3c2009" stroke-width="2.600"/><path d="M96 74Q100 46 128 36" fill="none" stroke="#e0a468" stroke-width="7" stroke-linecap="round"/>',
-    above:()=>ventDizzy([40,76,'🪳',26],[264,120,'🪳',26]),
+    above:(seed,dir)=>ventDizzy([ventAway(dir,44),76,'🪳',26],[ventAway(dir,246),188,'🪳',24]),
     body:'<g fill="none" stroke="#3c2009" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M84 268L40 244 22 262M66 292L24 282 10 306M216 268L260 244 278 262M234 292L276 282 290 306"/></g>'},
-  {id:'egg',name:'荷包蛋眼',noun:'雞蛋',say:'我的腦袋…全熟了',skin:'#f9d9a0',hair:'#2f2724',clean:true,board:'#b98a1d',
+  {id:'egg',name:'荷包蛋眼',noun:'雞蛋',say:'我的腦袋…全熟了',skin:'#f9d9a0',hair:'#2f2724',clean:true,board:'#b98a1d',chalk:'#43290a',
     back:ventRays('#ffe58a',.75),
-    lines:[['火候','全熟',['＊改報告','改到','煎熟了']],['早餐','兩顆',['＊早八','還沒吃的','請用']]],flags:['半熟','別再煎'],chalk:'#fffbe8',
+    lines:[['火候','全熟',['＊改報告','改到','煎熟了']],['早餐','兩顆',['＊早八','還沒吃的','請用']]],flags:['半熟','別再煎'],
     eye:f=>`<g transform="scale(${f} 1)"><path d="M-22-4C-22-20-6-24 4-20 16-24 26-10 21 1 26 12 14 20 5 17 6 32-4 34-6 20-18 22-26 10-22-4Z" fill="#fff" stroke="#d9d3c2" stroke-width="1.6"/><circle r="10" fill="#ffb81c"/><circle cx="-3" cy="-3.500" r="3" fill="#ffe9a8"/></g>`,brow:'',glasses:[1,2],
     mouth:'<path d="M-24-6Q0 4 24-6 22 18 0 18-22 18-24-6Z" fill="#7c2f2d"/><path d="M-12 9q12-9 24 0-10 9-24 0Z" fill="#f08a8c"/><path d="M17 0q10 14 3 22-8-2-6-20Z" fill="#fff" stroke="#d9d3c2"/>',
     crown:()=>'<path d="M74 104C68 40 106-12 150-12s82 52 76 116L210 88 196 108 178 86 162 110 144 86 126 108 110 86 92 108Z" fill="#fffaf0" stroke="#d6c6a6" stroke-width="2.4" stroke-linejoin="round"/><path d="M96 46Q108 12 134 4" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M196 20L184 40 200 50 186 68" fill="none" stroke="#b9a67e" stroke-width="2.600" stroke-linejoin="round"/><path d="M92 106l18-20 16 22 18-22 18 24 16-24 18 22c4 10-10 14-12 4-4 12-14 12-16 2 0 20-16 20-16 0-4 12-18 12-20-2-4 14-14 12-16 2-6 10-24 6-24-8Z" fill="#ffc02e" stroke="#e39c12" stroke-width="1.6" stroke-linejoin="round"/>',
-    above:()=>ventDizzy([48,84,'🍳',30],[254,70,'🐣',30]),body:ventStain('#fff',[[84,292,16],[226,300,14]])+'<circle cx="86" cy="290" r="7" fill="#ffb81c"/><circle cx="228" cy="298" r="6" fill="#ffb81c"/>'},
+    above:(seed,dir)=>ventDizzy([ventAway(dir,48),84,'🍳',30],[ventAway(dir,238),58,'🐣',30]),body:ventStain('#fff',[[84,292,16],[226,300,14]])+'<circle cx="86" cy="290" r="7" fill="#ffb81c"/><circle cx="228" cy="298" r="6" fill="#ffb81c"/>'},
   {id:'tomato',name:'熟透了',noun:'番茄',say:'我沒有生氣！我是熟了！',skin:'#e5503c',hair:'',clean:true,board:'#6e1f22',
     back:ventRays('#ff7a3c',.4)+'<path d="M8 270V232q12 14 20-8 10 20 22-14 12 22 24 6 12 14 22-10 12 24 24 4 14 18 26-6 12 20 24-4 12 18 22-14 12 22 24 4 12 14 22-8 12 18 34-4v54Z" fill="#ff9d3c" opacity=".55"/>',
     lines:[['血壓','破表',['＊每年','期末都','這樣']],['甜度','9分',['＊剩下','1分是','怒氣']]],flags:['別榨我','認輸'],
     eye:f=>ventLine(`M${-11*f}-9L${8*f} 0 ${-11*f} 9`,6,'#4a0f0c'),brow:'angry',nose:'plain',
     mouth:'<path d="M-30 10q2-24 30-24t30 24q-30 8-60 0Z" fill="#fff" stroke="#4a0f0c" stroke-width="3.400" stroke-linejoin="round"/><path d="M-27 1q27-6 54 0M-15-9v20M0-12v24M15-9v20" fill="none" stroke="#4a0f0c" stroke-width="2.4"/>',
     crown:()=>'<path d="M98 70q18-14 38-16" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".55"/><g fill="#3f8a3a" stroke="#255c26" stroke-width="2.4" stroke-linejoin="round"><path d="M150 44C122 20 88 26 66 58 98 52 112 60 118 78 126 66 138 62 146 90 156 104 158 78 160 66 172 60 184 66 190 80 194 60 210 54 236 60 212 26 178 20 150 44Z"/><path d="M144 46Q138 12 122-6l16-8q18 24 20 60Z"/></g>',
-    above:()=>'<g fill="#fff" opacity=".92"><circle cx="60" cy="138" r="8"/><circle cx="51" cy="126" r="11"/><circle cx="240" cy="138" r="8"/><circle cx="249" cy="126" r="11"/></g><g fill="none" stroke="#ffd23e" stroke-width="5.500" stroke-linecap="round" transform="translate(212 78)"><path d="M-4-13q0 9-9 9M5-13q0 9 9 9M-4 13q0-9-9-9M5 13q0-9 9-9"/></g>',
+    above:(seed,dir)=>`<g fill="#fff" opacity=".92"><circle cx="${ventAway(dir,241)}" cy="138" r="8"/><circle cx="${ventAway(dir,252)}" cy="125" r="12"/><circle cx="${ventAway(dir,58)}" cy="142" r="6"/></g>`+'<g fill="none" stroke="#ffd23e" stroke-width="5.500" stroke-linecap="round" transform="translate(212 78)"><path d="M-4-13q0 9-9 9M5-13q0 9 9 9M-4 13q0-9-9-9M5 13q0-9 9-9"/></g>',
     body:ventStain('#c9301f',[[80,290,18],[222,296,20]])},
   {id:'slipper',name:'鞋印認證',noun:'鞋墊',say:'…這是 27 號的，我認得',skin:'#eb9c88',hair:'#2f2724',board:'#e8eef8',chalk:'#2557a8',
     back:'<path d="M8 8h26v262H8ZM60 8h26v262H60ZM112 8h26v262h-26ZM164 8h26v262h-26ZM216 8h26v262h-26ZM268 8h24v262h-24Z" fill="#8fb4ea" opacity=".55"/>',
@@ -199,14 +201,14 @@ const VENT_ENDS=[
     eye:()=>ventLine('M-10-10L10 10M10-10L-10 10',6.500),mouth:VENT_LIPS,
     over:ventAt(104,176,-24,.95,VENT_SOLE)+ventAt(192,108,34,.8,VENT_SOLE),
     crown:()=>`<path d="M86 72L46 66 84 52 54 34 100 38 92 8 126 30 136 4 152 28 172 4 182 36 224 22 208 50 240 58 212 74Z" fill="#2f2724"/>${ventAt(150,22,82,2.5,VENT_SLIPPER)}`,
-    above:()=>ventDizzy([42,92,'💥',30],[260,96,'💥',30]),body:ventAt(84,300,20,.8,VENT_SOLE.replaceAll('#2557a8','#fff').replaceAll('#2f6fd0','#fff'))+ventAt(222,304,-28,.8,VENT_SOLE.replaceAll('#2557a8','#fff').replaceAll('#2f6fd0','#fff'))},
+    above:(seed,dir)=>ventDizzy([ventAway(dir,42),92,'💥',30],[ventAway(dir,244),96,'💥',30]),body:ventAt(84,300,20,.8,VENT_SOLE.replaceAll('#2557a8','#fff').replaceAll('#2f6fd0','#fff'))+ventAt(222,304,-28,.8,VENT_SOLE.replaceAll('#2557a8','#fff').replaceAll('#2f6fd0','#fff'))},
   {id:'exam',name:'被當掉了',noun:'考生',say:'拜託…再給我一分就好',skin:'#efdcc0',hair:'',clean:true,board:'#fbf8ee',chalk:'#c8272d',
     back:'<path d="M8 34H292M8 60H292M8 86H292M8 112H292M8 138H292M8 164H292M8 190H292M8 216H292M8 242H292" stroke="#b9cbe4" stroke-width="1.6"/><g fill="none" stroke="#d3222a" stroke-width="6" stroke-linecap="round" opacity=".85"><path d="M240 60l34 34M274 60l-34 34M248 180l30 30M278 180l-30 30"/></g>',
     lines:[['老師','59',['＊差一分','求同學','送分']],['評語','重修',['＊下學期','同一間','教室見']]],flags:['求加分','求補考'],
     eye:()=>'<ellipse rx="10" ry="14" fill="#fff" stroke="#d3222a" stroke-width="6"/>',brow:'sad',nose:'plain',
     mouth:ventLine('M-28 6q7-16 14 0t14 0 14 0 14 0',5.500,'#d3222a'),
     crown:()=>`<path d="M80 122C74 104 78 88 86 78 88 98 90 104 88 126ZM220 122C226 104 222 88 214 78 212 98 210 104 212 126Z" fill="#8d8078"/><path d="M78 88L150-8 222 88Z" fill="#fffef8" stroke="#bdb59f" stroke-width="2.4" stroke-linejoin="round"/><path d="M150-8L166 84" stroke="#ddd6c2" stroke-width="2"/><path d="M60 82Q150 58 240 82L230 108Q150 84 70 108Z" fill="#fffef8" stroke="#bdb59f" stroke-width="2.4" stroke-linejoin="round"/><text x="146" y="62" text-anchor="middle" font-size="40" font-weight="900" fill="#d3222a" transform="rotate(-7 146 50)">59</text><path d="M118 70q28 6 58-6" fill="none" stroke="#d3222a" stroke-width="3.400" stroke-linecap="round"/>`,
-    above:()=>ventAt(44,86,-22,.85,VENT_PAPER)+ventAt(262,132,18,.85,VENT_PAPER)+ventAt(254,34,-12,.7,VENT_PAPER),
+    above:(seed,dir)=>[[248,132,18,.85],[234,30,-12,.7],[250,196,-20,.75]].map(([x,y,turn,size])=>ventAt(ventAway(dir,x),y,dir*turn,size,VENT_PAPER)).join(''),
     body:'<g fill="none" stroke="#ff5a5a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M70 282l28 28M98 282l-28 28M206 292l12 14 24-30"/></g>'},
   {id:'poop',name:'有味道的人',noun:'肥料',say:'這就是…發酵的力量',skin:'#a9ba66',hair:'#5a3a1c',clean:true,board:'#4d5423',
     back:'<g fill="none" stroke="#b9cf5a" stroke-width="6" stroke-linecap="round" opacity=".55"><path d="M248 250q-14-16 0-32t0-32 0-32M274 236q-14-16 0-32t0-32M66 262q-12-14 0-28t0-28"/></g>',
@@ -215,7 +217,7 @@ const VENT_ENDS=[
     nose:'<g transform="rotate(8)"><path d="M-9-24h7l2 34h-9ZM2-24h7l0 34h-9Z" fill="#e8b468" stroke="#a5722c" stroke-width="1.6"/><path d="M-10-6h20" stroke="#8c97a3" stroke-width="4"/></g>',
     mouth:'<path d="M-26 8Q0-18 26 8 14 14 0 10-14 14-26 8Z" fill="#4d3a1a"/><path d="M-12 7Q0 0 14 7 18 34 8 38 2 24-2 36-14 38-12 7Z" fill="#7fc04a" stroke="#5a9130" stroke-width="1.6"/>',
     crown:()=>'<text x="150" y="82" text-anchor="middle" font-size="128">💩</text>',
-    above:()=>`<g fill="none" stroke="#2a2120" stroke-width="1.600" stroke-dasharray="3 5" opacity=".7"><path d="M44 120q-20-30 8-44t22-30M262 128q24-26-4-44t-12-40"/></g>${[[74,46],[46,122],[246,44],[262,130],[222,16]].map(([x,y])=>`<ellipse cx="${x-4}" cy="${y-5}" rx="5" ry="3.400" fill="#fff" opacity=".85" transform="rotate(30 ${x} ${y})"/><ellipse cx="${x+4}" cy="${y-5}" rx="5" ry="3.400" fill="#fff" opacity=".85" transform="rotate(-30 ${x} ${y})"/><ellipse cx="${x}" cy="${y}" rx="4.500" ry="3.600" fill="#1c1512"/>`).join('')}`,
+    above:(seed,dir)=>`<g fill="none" stroke="#2a2120" stroke-width="1.600" stroke-dasharray="3 5" opacity=".7"><path d="M44 120q-20-30 8-44t22-30M262 128q24-26-4-44t-12-40"/></g>${[[74,46],[246,44],[ventAway(dir,248),128],[222,16],[ventAway(dir,244),88]].map(([x,y])=>`<ellipse cx="${x-4}" cy="${y-5}" rx="5" ry="3.400" fill="#fff" opacity=".85" transform="rotate(30 ${x} ${y})"/><ellipse cx="${x+4}" cy="${y-5}" rx="5" ry="3.400" fill="#fff" opacity=".85" transform="rotate(-30 ${x} ${y})"/><ellipse cx="${x}" cy="${y}" rx="4.500" ry="3.600" fill="#1c1512"/>`).join('')}`,
     body:ventStain('#6b4320',[[82,288,18],[224,294,18]])},
   {id:'book',name:'被教會了',noun:'學霸',say:'原來你們…早就可以出師了',skin:'#ffd79a',hair:'#2f2724',clean:true,board:'#33618f',
     back:ventRays('#ffe58a',.6),
@@ -223,7 +225,7 @@ const VENT_ENDS=[
     eye:()=>`<circle r="14" fill="#2a2120"/>${ventStar(-1,-1,11,'#ffe14d')}<circle cx="6" cy="7" r="3" fill="#fff"/>`,brow:'',glasses:[0],nose:'plain',
     mouth:'<path d="M-30-10Q0 2 30-10 27 20 0 20-27 20-30-10Z" fill="#7c2f2d"/><path d="M-28-9Q0 2 28-9L25-1Q0 8-25-1Z" fill="#fff"/><path d="M-14 13q14-10 28 0-13 8-28 0Z" fill="#f08a8c"/>',
     crown:()=>'<path d="M94 60v34Q150 116 206 94V60L150 84Z" fill="#2b2f3c" stroke="#12141b" stroke-width="2"/><path d="M46 44L150 4 254 44 150 86Z" fill="#383d4e" stroke="#12141b" stroke-width="2.4" stroke-linejoin="round"/><path d="M150 44Q200 48 228 60V92" fill="none" stroke="#ffcf33" stroke-width="4"/><path d="M222 90h12l3 24h-18Z" fill="#ffcf33" stroke="#c9920e" stroke-width="1.400"/><circle cx="150" cy="44" r="5" fill="#ffcf33"/>',
-    above:()=>ventDizzy([46,104,'💡',30],[262,34,'✨',28]),
+    above:(seed,dir)=>ventDizzy([ventAway(dir,46),104,'💡',30],[ventAway(dir,232),16,'✨',28]),
     body:`${[[62,318,'#8d3f3a',-3],[66,302,'#2b664c',4],[60,286,'#5b4a86',-5],[240,318,'#8a5414',3],[236,302,'#33587f',-4]].map(([x,y,c,r])=>`<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-36" y="-8" width="72" height="16" rx="3" fill="${c}" stroke="#00000040"/><path d="M-32 4H36" stroke="#f4ead6" stroke-width="3"/></g>`).join('')}`}
 ];
 
@@ -268,12 +270,12 @@ function ventMakeRoom(level,pose,look){
   $('ventSay').className=ventSayClass(level,pose,look);$('ventCombo').className=ventComboClass(level,look);
 }
 function ventBoard(level,pose,look=VENT_PLAIN){
-  const {end,seed,tier,dir}=look,done=level>=6,right=ventWordsRight(level,pose,look),list=VENT_HOMEWORK[level],[title,big,foot]=end.lines[seed%2],line=(x,y,size,text,turn=0)=>`<text x="${x}" y="${y}" font-size="${size}"${turn?` transform="rotate(${turn} ${x} ${y})"`:''}>${text}</text>`;
+  const {end,seed,tier,dir}=look,done=level>=6,right=ventWordsRight(level,pose,look),list=VENT_HOMEWORK[level],[title,big,foot]=end.lines[seed%2],line=(x,y,size,text,turn=0)=>`<text x="${right?300-x:x}" y="${y}" font-size="${size}"${right?' text-anchor="end"':''}${turn?` transform="rotate(${turn} ${right?300-x:x} ${y})"`:''}>${text}</text>`;
   return `<rect width="300" height="330" fill="#7a5638"/><rect x="8" y="8" width="284" height="262" rx="4" fill="${done?end.board:level>=5?ventBlend('#264a3c',end.board,.35):'#2c5a47'}"/>${done?(right?`<g transform="translate(300 0) scale(-1 1)">${end.back}</g>`:end.back):'<path d="M8 40h284M8 150h284" stroke="#326350" stroke-width="10" opacity=".5"/>'}
   ${level?'':`${ventRays('#ffe9a3',.2)}<g class="vent-twinkle">${ventStar(54,92,11)}${ventStar(250,196,15)}${ventStar(38,214,8)}</g><g class="vent-twinkle late">${ventStar(247,112,10)}${ventStar(62,176,8)}${ventStar(272,146,7)}</g>`}
   ${level===5?`<path d="${Array.from({length:13},(_,i)=>`M${20+i*21.5} 8v${[34,58,42,70,50,62][i%6]}`).join('')}" stroke="#101c2c" stroke-width="3" opacity=".45"/>`:''}
   ${done&&tier?`<path d="M292 96l-26 14 8 16-34 10 6 22-22 8M266 110l-22-10-6-18M240 136l-24-2${tier>1?'M8 214l24-12 4-20 26 4 10-18M32 202l16 18-6 22 18 14':''}" fill="none" stroke="#0d1418" stroke-width="3" stroke-linejoin="round" opacity=".6"/>`:''}
-  <g fill="${done&&end.chalk||'#e6f3ea'}" opacity="${done?1:.85}" font-weight="700"${done?` transform="translate(${right?218:0} 0)${tier>1?` rotate(${right?4:-4} 14 40)`:''}"`:''}>${line(18,36,17,'期末',-3)}${line(18,57,17,'快樂',-3)}
+  <g fill="${done&&end.chalk||'#e6f3ea'}" opacity="${done?1:.85}" font-weight="700"${done&&tier>1?` transform="rotate(${right?4:-4} ${right?286:14} 40)"`:''}>${line(18,36,17,'期末',-3)}${line(18,57,17,'快樂',-3)}
   ${done?`${line(15,112,17,title)}${line(15,146,Math.min(32,52/ventWide(big)).toFixed(1),big,-6)}${foot.map((t,i)=>line(13,172+i*14,11.5,t)).join('')}`:`${line(15,112,16,'作業')}${list.map((t,i)=>line(18,136+i*24,t.length>2?17:19,t,-3)+(i<list.length-1?`<path d="M14 ${130+i*24}l34-3" stroke="#e6f3ea" stroke-width="2.6"/>`:'')).join('')}`}
   ${pose===2&&!done?`${line(235,96,VENT_CHALK[level].length>2?16:18,VENT_CHALK[level],-4)}<path d="M235 104l48-4" stroke="#e6f3ea" stroke-width="2.4"/>`:''}</g>
   <rect y="270" width="300" height="60" fill="#8d6846"/><rect y="270" width="300" height="7" fill="#a37b56"/>`;
