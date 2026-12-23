@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="app.css?v=c12c8250f8">
+<link rel="stylesheet" href="app.css?v=73dc6d12c7">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -247,7 +247,7 @@ async function demoApi(action,b={}){
   if(action.startsWith('news'))return demoNews(action,b);
   if(action.startsWith('wish')&&typeof demoWish==='function')return demoWish(action,b);
   if(action.startsWith('vent')&&typeof demoVent==='function')return demoVent(action,b);
-  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwOpen','hwRemind','members','membersAsk','memberMark','grade','gradeSave'].includes(action))
+  if((!demo.teacher||b.asStudent)&&['overview','handin','courses','saveSettings','broadcast','meetSave','meetSend','meetCreate','schedule','scheduleSave','breakSave','summaryRefresh','openAiStatus','openAiKeySave','openAiBalanceSave','luckyStatus','luckySwitch','praiseStats','notesStatus','notesSwitch','groupWishNudgeStatus','groupWishNudgeSwitch','groupSeedStatus','groupSeedSwitch','noteHide','wishRespond','wishRemove','mailPeople','mailSend','hwSave','hwRemove','hwMark','hwScore','hwOpen','hwRemind','members','membersAsk','memberMark','grade','gradeSave'].includes(action))
     throw Object.assign(new Error('這個功能只有老師能用。'),{code:'teacher_only'});
   if(action.startsWith('hw')&&typeof demoHw==='function')return demoHw(action,b);
   if(action.startsWith('member')&&typeof demoMember==='function')return demoMember(action,b);
@@ -1955,7 +1955,7 @@ async function boot(tab){
 <script src="vent.js?v=b207674e8c"></script>
 <script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=661e90be0b"></script>
-<script src="hand.js?v=9d4d8d5272"></script>
+<script src="hand.js?v=b4edb2fc19"></script>
 <script src="members.js?v=b49947ecb5"></script>
 <script src="grade.js?v=f2bf02d67f"></script>
 <script>boot();</script>

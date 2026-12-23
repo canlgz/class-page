@@ -69,8 +69,25 @@ function hwHanded(h,p){
   const files=p.files.map(f=>`<div class="filebox">${ic('file')}<span>${esc(f.name)}<span class="meta num">${hwSize(f.size)}・${hwAt(f)}</span></span><button type="button" class="btn" data-hw="file" data-id="${h.id}" data-file="${f.id}" aria-label="打開 ${esc(p.who)} 的 ${esc(f.name)}">打開</button></div>`).join('');
   const group=p.mates?.length?`<small>（代表）</small><div class="meta">同組：${p.mates.map(m=>esc(m.who)).join('、')}</div>`:'';
   const only=p.mark&&!p.files.length&&!p.link;
-  return `<li><div class="grow"><b>${esc(p.who)}</b>${group}${only?'<div class="meta">你標為已交</div>':''}${files}${p.link?`<div class="text" style="font-size:14px;margin-top:4px">${linkify(p.link)}</div>`:''}</div>
+  return `<li><div class="grow"><b>${esc(p.who)}</b>${group}${only?'<div class="meta">你標為已交</div>':''}${files}${p.link?`<div class="text" style="font-size:14px;margin-top:4px">${linkify(p.link)}</div>`:''}
+      ${p.person!=null&&'score' in p?`<button type="button" class="linkbtn hw-score" data-hw="score" data-id="${h.id}" data-who="${p.person}">${p.score==null?'打品質分數':`品質 <b class="num">${p.score}</b> 分・修改`}</button>`:''}</div>
     ${only?`<button type="button" class="linkbtn" data-hw="unmark" data-id="${h.id}" data-who="${p.person}">取消</button>`:`<span class="tag ${p.late?'no':'ok'}">${p.late?'遲交':ic('ok')+'已交'}</span>`}</li>`;
+}
+// The teacher's 品質分數 for what was handed in: only the teacher sees it; it counts in 學期成績建議.
+function hwScore(h,p){
+  const close=sheet(`<h3 id="sheetTitle">${esc(p.who)} 的品質分數</h3><form id="hwScoreForm" novalidate>
+    <label class="f" for="hwScoreBox">0 到 100 分</label><input class="t" id="hwScoreBox" inputmode="numeric" maxlength="3" autocomplete="off" value="${p.score==null?'':p.score}">
+    <p class="hint">只有老師看得到，同學不會看到。會算進「學期成績建議」的作業分數${p.late?'（這份遲交，會再打折）':''}${p.mates?.length?'；同組的同學跟代表同分':''}。留空白是還沒評。</p>
+    <p class="err" id="hwScoreErr" role="alert" hidden></p>
+    <div class="row"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn primary">儲存</button></div></form>`);
+  $('hwScoreBox').focus();
+  $('hwScoreForm').addEventListener('submit',e=>{
+    e.preventDefault();const err=$('hwScoreErr'),text=$('hwScoreBox').value.trim();err.hidden=true;
+    if(text!==''&&!(/^\d+$/.test(text)&&Number(text)<=100)){err.textContent='請填 0 到 100 的整數，或留空白。';err.hidden=false;return;}
+    busy(e.currentTarget.querySelector('[type=submit]'),async()=>{
+      try{hwPut(await api('hwScore',{id:h.id,person:p.person,score:text===''?null:Number(text)}));if(typeof G==='object')G.data=null;close();hwPaint();toast(text===''?'已清掉分數':'已記下 '+Number(text)+' 分');}
+      catch(error){if(err.isConnected){err.textContent=error.message;err.hidden=false;}}});
+  });
 }
 function hwDetail(h){
   main.innerHTML=`${subhead('<button type="button" class="btn" data-hw="back">← 所有作業</button>',esc(h.title))}
@@ -250,6 +267,7 @@ main.addEventListener('click',e=>{
   else if(what==='edit')hwForm(h);
   else if(what==='remove')hwRemove(h);
   else if(what==='remind')hwRemind(h);
+  else if(what==='score'){const p=h.done.find(x=>x.person===+t.dataset.who);if(p)hwScore(h,p);}
   else if(what==='mark'||what==='unmark')busy(t,async()=>{try{hwPut(await api('hwMark',{id:h.id,person:+t.dataset.who,on:what==='mark'}));hwPaint();}catch(error){toast(error.message,'alert');}});
   else if(what==='folder'||what==='file')busy(t,async()=>{try{hwGo((await api('hwOpen',{id:h.id,...(what==='file'?{file:t.dataset.file}:{})})).url);}catch(error){toast(error.message,'alert');}});
   else if(what==='copy'){
@@ -290,7 +308,7 @@ function demoHwTeacher(h){
   for(const p of demoHwRoster()){
     const s=h.subs[demoHwKey(p.person)],rep=demoHwRep(h,p.person);
     if(rep&&demoHwDone(h.subs[demoHwKey(rep.person)]))continue;
-    if(demoHwDone(s))done.push({...p,...demoHwSub(s),...(h.team?{mates:demoHwMates(h,s)}:{})});
+    if(demoHwDone(s))done.push({...p,score:s.score??null,...demoHwSub(s),...(h.team?{mates:demoHwMates(h,s)}:{})});
     else missing.push({...p,mail:p.person%3!==2,reminded:h.reminded[p.who]||null});
   }
   const all=DEMO_PEOPLE.length;
@@ -344,6 +362,7 @@ function demoHw(action,b){
     case 'hwSave':{const x=h||{id:'h'+Date.now(),subs:{},reminded:{}};Object.assign(x,{title:b.title,text:b.text,day:b.day,time:b.time,late:b.late,team:b.team===true});if(!h)list.push(x);return demoHwTeacher(x);}
     case 'hwRemove':list.splice(list.indexOf(h),1);return {removed:true};
     case 'hwMark':{const who=demoHwKey(b.person);(h.subs[who]=h.subs[who]||{files:[],link:'',mark:false}).mark=b.on;return demoHwTeacher(h);}
+    case 'hwScore':h.subs[demoHwKey(b.person)].score=b.score;return demoHwTeacher(h);
     case 'hwOpen':return {url:'https://drive.google.com/'};
     case 'hwRemind':b.people.forEach(p=>{h.reminded[DEMO_PEOPLE[p-3]]={day:taipei(0),time:'10:05'};});return {mailed:b.people.length,lined:0,unreached:[]};
     case 'hwUpload':{const s=demoHwMe(h);s.files=s.files.filter(f=>f.name!==b.name).concat({id:'f'+Date.now()+b.name.length,name:b.name,size:Math.round(b.data.length*3/4),day:taipei(0),time:'10:05',late:demoHwBase(h).over});return demoHwStudent(h);}
