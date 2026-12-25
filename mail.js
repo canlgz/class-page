@@ -78,8 +78,8 @@ function mailPaint(mine){
 
 // ---------- the teacher writes ----------
 const mailTeacherEntry=()=>S.info.mail?entry({icon:'✉️',tone:'hand',title:'寄信給同學',hint:'一人一封，彼此看不到，不花 LINE 額度',attrs:'id="mailOpen"'}):'';
-function mailTeacherReady(){const b=$('mailOpen');if(b)b.addEventListener('click',mailDialog);}
-async function mailDialog(){
+function mailTeacherReady(){const b=$('mailOpen');if(b)b.addEventListener('click',()=>mailDialog());}
+async function mailDialog(preset=null){
   const close=sheet(`<h3 id="sheetTitle">寄信給同學</h3><div id="mailWrite"><div class="sk" style="height:160px"></div></div>
     <div class="row"><button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" id="mailGo" disabled>${ic('send')}寄出</button></div>`);
   const box=$('mailWrite'),go=$('mailGo');let data;
@@ -91,15 +91,16 @@ async function mailDialog(){
   if(!has.length){box.innerHTML=`<p class="hint">還沒有同學設定信箱。同學可以在課堂頁面的「我的」→「我的信箱」設定。</p>${without}`;return;}
   box.innerHTML=`<fieldset style="border:0;padding:0;margin:0"><legend class="f" style="margin-top:0;padding:0">寄給誰</legend>
       ${has.length>1?'<label class="radio"><input type="checkbox" id="mailAll"><span>全選</span></label>':''}
-      ${has.map(p=>`<label class="radio"><input type="checkbox" name="mailTo" value="${p.person}"><span class="grow" style="min-width:0">${esc(p.who)}<span class="meta" style="overflow-wrap:anywhere">${esc(p.email)}</span></span></label>`).join('')}</fieldset>
+      ${has.map(p=>`<label class="radio"><input type="checkbox" name="mailTo" value="${p.person}" ${preset&&preset.person===p.person?'checked':''}><span class="grow" style="min-width:0">${esc(p.who)}<span class="meta" style="overflow-wrap:anywhere">${esc(p.email)}</span></span></label>`).join('')}</fieldset>
     ${without}
-    <label class="f" for="mailSubject">主旨</label><input class="t" id="mailSubject" maxlength="80" autocomplete="off">
-    <label class="f" for="mailBody">內容</label><textarea class="t" id="mailBody" maxlength="3000" style="min-height:160px"></textarea>
+    <label class="f" for="mailSubject">主旨</label><input class="t" id="mailSubject" maxlength="80" autocomplete="off" value="${esc(preset?.subject||'')}">
+    <label class="f" for="mailBody">內容</label><textarea class="t" id="mailBody" maxlength="3000" style="min-height:160px">${esc(preset?.body||'')}</textarea>
     <p class="hint">主旨前面會自動加上課名。今天還能寄 ${data.left} 封。</p>
     <p class="err" id="mailSendErr" role="alert" hidden></p>`;
   const boxes=[...box.querySelectorAll('[name=mailTo]')],all=$('mailAll'),label=go.innerHTML;
   const picked=()=>boxes.filter(b=>b.checked).map(b=>Number(b.value));
   const refresh=()=>{const n=picked().length;go.disabled=!n;go.innerHTML=label+(n?`（${n} 位）`:'');if(all)all.checked=n===boxes.length;};
+  if(preset){refresh();$('mailBody')?.focus();}
   box.addEventListener('change',e=>{if(e.target===all)boxes.forEach(b=>{b.checked=all.checked;});refresh();});
   go.addEventListener('click',async()=>{
     const people=picked(),subject=$('mailSubject').value.trim(),body=$('mailBody').value.trim();
