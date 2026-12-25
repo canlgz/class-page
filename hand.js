@@ -82,7 +82,7 @@ function hwHanded(h,p){
 function hwShowcaseDialog(h,p){
   const cur=p.showcase,anon=!cur||cur.anon!==false;
   const close=sheet(`<h3 id="sheetTitle">🌟 佳作觀摩：${esc(p.who)}</h3><form id="hwScForm" novalidate>
-    <p class="hint" style="margin-top:0">同學已同意分享這份作品給全班觀摩。系統會另外複製一份觀摩檔，原本私密的作業資料夾權限不會改變。</p>
+    <p class="hint" style="margin-top:0">同學已同意分享這份作品給全班觀摩。系統會另外複製一份觀摩檔，原本私密的作業資料夾權限不會改變。同學之後換檔案或改連結，這份觀摩會自動下架，要再選一次。</p>
     <fieldset style="border:0;padding:0;margin:8px 0"><legend class="f" style="margin-top:0;padding:0">顯示方式</legend>
       <label class="radio"><input type="radio" name="scAnon" value="1" ${anon?'checked':''}><span>匿名展示（顯示為「佳作 #1」，檔名自動去掉姓名）</span></label>
       <label class="radio"><input type="radio" name="scAnon" value="0" ${!anon?'checked':''}><span>具名表揚（顯示同學暱稱）</span></label></fieldset>
@@ -231,7 +231,7 @@ function hwCard(h){
     ${h.takes?`<button type="button" class="linkbtn" data-hw="team" data-id="${h.id}">設定成員</button>`:''}</div>
     <p class="hint">分組作業同組一人上傳就好，上傳的人在這裡把組員選進來。</p>`:'';
   const consent=(h.files.length||h.link)?`<label class="radio hw-consent"><input type="checkbox" data-hw-consent="${h.id}" ${h.shareOk?'checked':''}>
-    <span>若被老師選為佳作，我同意分享這份作品給全班觀摩${h.team?'（請先確認組員都同意）':''}。<small class="meta" style="display:block">隨時可取消；取消後觀摩副本會立刻下架。請先確認檔案內不含私人個資。</small></span></label>`:'';
+    <span>若被老師選為佳作，我同意分享這份作品給全班觀摩${h.team?'（請先確認組員都同意）':''}。<small class="meta" style="display:block">隨時可取消，取消後觀摩檔會立刻下架。換掉或移除檔案、改連結，原本的觀摩也會下架，要由老師重新選。請先確認檔案內不含私人個資。</small></span></label>`:'';
   return `${header}${team}${hwFiles(h,h.files,h.takes)}
     ${h.link?`<div class="filebox"><span>${linkify(h.link)}</span>${h.takes?`<button type="button" class="linkbtn" data-hw="unlink" data-id="${h.id}" aria-label="移除連結">移除</button>`:''}</div>`:''}
     ${consent}${hwFeedbackBox(h.note,h.noteAt)}

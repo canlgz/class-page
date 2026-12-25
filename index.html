@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="app.css?v=b8204519bd">
+<link rel="stylesheet" href="app.css?v=dd6e14b9bb">
 <script src="config.js?v=3b7c08210a"></script>
 </head>
 <body>
@@ -401,7 +401,7 @@ function leaveClass(){
   if(typeof VA==='object')Object.assign(VA,{data:null,q:''});
   if(typeof RC==='object')Object.assign(RC,{data:null,status:null});
   if(typeof RD==='object')Object.assign(RD,{data:null,open:null});
-  if(typeof pulseLeave==='function')pulseLeave();if(typeof PL==='object')Object.assign(PL,{data:null,showMap:false});
+  if(typeof pulseLeave==='function')pulseLeave();if(typeof PL==='object')Object.assign(PL,{data:null,showMap:false,form:null,ver:PL.ver+1});
   if(typeof groupLeave==='function')groupLeave();if(typeof GR==='object')Object.assign(GR,{data:null,draft:null});
   if(typeof M==='object')Object.assign(M,{step:'',email:'',data:null});
   if(typeof newsCache==='object')newsCache.clear();
@@ -1524,7 +1524,7 @@ async function previewTo(on){
   if(typeof VA==='object')VA.data=null;
   if(typeof RC==='object')RC.data=null;
   if(typeof RD==='object')RD.data=null;
-  if(typeof PL==='object')PL.data=null;
+  if(typeof PL==='object')Object.assign(PL,{data:null,ver:PL.ver+1});
   if(typeof GR==='object')Object.assign(GR,{data:null,draft:null});
   document.querySelector('.actionbar')?.remove?.();
   seq++;header();tabs();skeleton();window.scrollTo(0,0);
@@ -1977,14 +1977,14 @@ async function boot(tab){
 <script src="vent.js?v=643f20a9de"></script>
 <script src="term.js?v=cd7ba4949e"></script>
 <script src="mail.js?v=7e05f52684"></script>
-<script src="hand.js?v=f7389f74f8"></script>
+<script src="hand.js?v=63822ef5a5"></script>
 <script src="members.js?v=b49947ecb5"></script>
 <script src="grade.js?v=f2bf02d67f"></script>
 <script src="vault.js?v=04edc05d25"></script>
 <script src="recap.js?v=b50d1a9db0"></script>
 <script src="radar.js?v=6448dddb71"></script>
-<script src="pulse.js?v=9912e5e5cc"></script>
-<script src="grouping.js?v=7ef38be295"></script>
+<script src="pulse.js?v=4e62d710cf"></script>
+<script src="grouping.js?v=5be1a17b2b"></script>
 <script>boot();</script>
 </body>
 </html>

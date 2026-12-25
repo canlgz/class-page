@@ -25,13 +25,14 @@ function groupMoveDialog(fromIdx,person){
     <div class="rows">${groups.map((tg,ti)=>`<button type="button" class="entry" data-gr-to="${ti}" ${ti===fromIdx?'disabled':''}>
       <span class="entry-text"><b>${esc(tg.name)}</b><span class="hint">目前 ${tg.members.length} 人${ti===fromIdx?'（現在這組）':''}</span></span></button>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button type="button" class="btn" data-close>取消</button></div>`);
-  $('overlay').addEventListener('click',e=>{
-    const b=e.target.closest('[data-gr-to]');if(!b)return;
+  // On this dialog's own list: it goes away with the dialog, however that is closed.
+  $('overlay').querySelector('.rows').addEventListener('click',e=>{
+    const b=e.target.closest('[data-gr-to]');if(!b||b.disabled)return;
     const toIdx=Number(b.dataset.grTo);
     g.members=g.members.filter(x=>x.person!==person);
     groups[toIdx].members.push(m);
     close();groupPaint();toast(`已把 ${m.who} 移到 ${groups[toIdx].name}`);
-  },{once:true});
+  });
 }
 
 function groupStage(groups){
@@ -67,16 +68,18 @@ function groupPaint(){
   }
 
   const activeGroups=GR.draft?GR.draft.groups:d.saved?.groups||null;
-  const strategyNote=GR.strategy==='near'
+  // Seats come from today's roll call; without one there is nothing to go by.
+  const near=GR.strategy==='near'&&!!d.pinnedCount;
+  const strategyNote=!d.pinnedCount?'今天還沒有人簽到，沒有座位可以參考，先用隨機分組。想照座位分，請先點名。':near
     ?(d.online?'線上點名依簽到順序分組。':'依教室座位座標自動把鄰近的同學分在一起，不用大搬風。')
     :'隨機打散，並自動避開上一次已儲存分組裡同組過的同學。';
 
   main.innerHTML=`${subhead(back,'點名接現場分組')}
     <form class="card" id="grForm" novalidate>
-      <div class="meta" style="margin-bottom:8px">${d.pinnedCount?`本次點名已簽到 <b>${d.pinnedCount}</b> 人（全班名單 ${d.rosterCount} 人）`:`目前沒有點名紀錄，將依全班名單 ${d.rosterCount} 人分組`}</div>
+      <div class="meta" style="margin-bottom:8px">${d.pinnedCount?`本次點名已簽到 <b>${d.pinnedCount}</b> 人（全班名單 ${d.rosterCount} 人）`:`今天還沒有人簽到，會用全班名單 ${d.rosterCount} 人來分`}</div>
       <div class="chips" role="radiogroup" aria-label="分組方式" style="margin-top:0">
-        <button type="button" class="chip" role="radio" data-gr-strategy="near" aria-checked="${GR.strategy==='near'}" aria-pressed="${GR.strategy==='near'}">🪑 依座位鄰近</button>
-        <button type="button" class="chip" role="radio" data-gr-strategy="random" aria-checked="${GR.strategy==='random'}" aria-pressed="${GR.strategy==='random'}">🎲 隨機打散（避重複）</button>
+        <button type="button" class="chip" role="radio" data-gr-strategy="near" aria-checked="${near}" aria-pressed="${near}" ${d.pinnedCount?'':'disabled'}>🪑 依座位鄰近</button>
+        <button type="button" class="chip" role="radio" data-gr-strategy="random" aria-checked="${!near}" aria-pressed="${!near}">🎲 隨機打散（避重複）</button>
       </div>
       <p class="hint" style="margin-top:6px">${strategyNote}</p>
       <div class="schedule-times" style="margin-top:10px">
@@ -142,7 +145,7 @@ main.addEventListener('submit',e=>{
   GR.mode=$('grMode').value;GR.value=Math.max(2,Math.min(20,+$('grVal').value||3));
   GR.includeAbsent=!!$('grAll')?.checked;
   busy(e.target.querySelector('[type=submit]'),async()=>{
-    try{GR.draft=await api('groupMake',{strategy:GR.strategy,mode:GR.mode,value:GR.value,includeAbsent:GR.includeAbsent});groupPaint();}
+    try{GR.draft=await api('groupMake',{strategy:GR.data?.pinnedCount?GR.strategy:'random',mode:GR.mode,value:GR.value,includeAbsent:GR.includeAbsent});groupPaint();}
     catch(error){toast(error.message,'alert');}
   });
 });
