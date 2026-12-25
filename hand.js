@@ -70,10 +70,41 @@ function hwHanded(h,p){
   const group=p.mates?.length?`<small>（代表）</small><div class="meta">同組：${p.mates.map(m=>esc(m.who)).join('、')}</div>`:'';
   const only=p.mark&&!p.files.length&&!p.link;
   const label=[p.score==null?'':`品質 <b class="num">${p.score}</b> 分`,p.note?'已寫回饋':''].filter(Boolean).join('・');
+  const canShowcase=p.person!=null&&(p.files.length||p.link);
+  const scBtn=!canShowcase?'':p.shareOk
+    ?`<button type="button" class="linkbtn hw-sc-btn" data-hw="showcase" data-id="${h.id}" data-who="${p.person}">${p.showcase?`🌟 已選為觀摩（${p.showcase.anon?'匿名':'具名'}）・修改`:'🌟 選為全班觀摩'}</button>`
+    :`<span class="meta" style="display:block;margin-top:2px">未勾選開放觀摩</span>`;
   return `<li><div class="grow"><b>${esc(p.who)}</b>${group}${only?'<div class="meta">你標為已交</div>':''}${files}${p.link?`<div class="text" style="font-size:14px;margin-top:4px">${linkify(p.link)}</div>`:''}
       ${p.note?`<div class="hw-note-preview">💬 ${esc(p.note)}</div>`:''}
-      ${p.person!=null&&'score' in p?`<button type="button" class="linkbtn hw-score" data-hw="score" data-id="${h.id}" data-who="${p.person}">${label?label+'・修改':'打分數／寫回饋'}</button>`:''}</div>
+      ${p.person!=null&&'score' in p?`<button type="button" class="linkbtn hw-score" data-hw="score" data-id="${h.id}" data-who="${p.person}">${label?label+'・修改':'打分數／寫回饋'}</button>`:''}${scBtn}</div>
     ${only?`<button type="button" class="linkbtn" data-hw="unmark" data-id="${h.id}" data-who="${p.person}">取消</button>`:`<span class="tag ${p.late?'no':'ok'}">${p.late?'遲交':ic('ok')+'已交'}</span>`}</li>`;
+}
+function hwShowcaseDialog(h,p){
+  const cur=p.showcase,anon=!cur||cur.anon!==false;
+  const close=sheet(`<h3 id="sheetTitle">🌟 佳作觀摩：${esc(p.who)}</h3><form id="hwScForm" novalidate>
+    <p class="hint" style="margin-top:0">同學已同意分享這份作品給全班觀摩。系統會另外複製一份觀摩檔，原本私密的作業資料夾權限不會改變。</p>
+    <fieldset style="border:0;padding:0;margin:8px 0"><legend class="f" style="margin-top:0;padding:0">顯示方式</legend>
+      <label class="radio"><input type="radio" name="scAnon" value="1" ${anon?'checked':''}><span>匿名展示（顯示為「佳作 #1」，檔名自動去掉姓名）</span></label>
+      <label class="radio"><input type="radio" name="scAnon" value="0" ${!anon?'checked':''}><span>具名表揚（顯示同學暱稱）</span></label></fieldset>
+    <label class="f" for="hwScNote">老師推薦短評（選填，最多 150 字）</label>
+    <textarea class="t" id="hwScNote" maxlength="150" style="min-height:84px" placeholder="寫一句這份作品值得參考的亮點…">${esc(cur?.note||'')}</textarea>
+    <p class="err" id="hwScErr" role="alert" hidden></p>
+    <div class="row">${cur?'<button type="button" class="btn" id="hwScOff" style="color:var(--danger)">取消觀摩</button>':''}
+      <button type="button" class="btn" data-close>取消</button>
+      <button type="submit" class="btn primary">${cur?'儲存變更':'公開觀摩'}</button></div></form>`);
+  if(cur)$('hwScOff').addEventListener('click',e=>busy(e.currentTarget,async()=>{
+    try{hwPut(await api('hwShowcase',{id:h.id,person:p.person,on:false}));close();hwPaint();toast('已下架這份佳作觀摩');}
+    catch(error){const el=$('hwScErr');el.textContent=error.message;el.hidden=false;}
+  }));
+  $('hwScForm').addEventListener('submit',e=>{
+    e.preventDefault();const err=$('hwScErr');err.hidden=true;
+    const isAnon=$('hwScForm').querySelector('input[name=scAnon]:checked').value==='1';
+    const note=$('hwScNote').value.trim();
+    busy(e.currentTarget.querySelector('[type=submit]'),async()=>{
+      try{hwPut(await api('hwShowcase',{id:h.id,person:p.person,on:true,anon:isAnon,note}));close();hwPaint();toast('已放上全班佳作觀摩');}
+      catch(error){if(err.isConnected){err.textContent=error.message;err.hidden=false;}}
+    });
+  });
 }
 // The teacher's 品質分數 (private to teacher) + 給同學的一句話 (shown privately to the student/team).
 function hwScore(h,p){
@@ -173,6 +204,17 @@ function hwFeedbackBox(note,noteAt){
   if(!note)return '';
   return `<div class="hw-feedback"><div class="hw-feedback-head"><b>💬 老師的回饋</b>${noteAt?`<span class="meta num">${hwAt(noteAt)}</span>`:''}</div><div class="text" style="margin-top:4px;font-size:15px">${esc(note)}</div></div>`;
 }
+function hwShowcaseWall(h){
+  if(!h.showcase?.length)return '';
+  return `<div class="hw-showcase"><div class="hw-sc-title"><b>🌟 佳作觀摩</b><span class="meta num">${h.showcase.length} 份</span></div>
+    ${h.showcase.map(sc=>`<div class="hw-sc-item">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(sc.label)}</b>${sc.mine?'<span class="tag ok">你的作品</span>':''}</div>
+      ${sc.note?`<p class="hint" style="margin:4px 0 0;color:var(--ink)">老師推薦：${esc(sc.note)}</p>`:''}
+      ${sc.files.map(f=>`<div class="filebox" style="margin-top:6px">${ic('file')}<span>${esc(f.name)}<span class="meta num">${hwSize(f.size)}</span></span>
+        <button type="button" class="btn" data-hw="scfile" data-id="${h.id}" data-sc="${esc(sc.id)}" data-file="${esc(f.id)}">查看</button></div>`).join('')}
+      ${sc.link?`<div class="text" style="font-size:14px;margin-top:6px">${linkify(sc.link)}</div>`:''}
+    </div>`).join('')}</div>`;
+}
 function hwCard(h){
   const late=h.by?h.by.late:h.late;
   const state=h.done?(late?'<span class="tag no">遲交</span>':`<span class="tag ok">${ic('ok')}已交</span>`):`<span class="tag ${h.over?'no':'wait'}">${h.over&&!h.by?(h.takes?'已截止，可補交':'未交'):'還沒交'}</span>`;
@@ -183,23 +225,28 @@ function hwCard(h){
   if(h.by)return `${header}<p>${esc(h.by.who)} 把你列為同組，由他代表上傳。</p>
     ${h.by.done?hwFiles(h,h.by.files,false):''}${h.by.link?'<p class="hint">另外交了一個連結</p>':''}
     ${hwFeedbackBox(h.by.note,h.by.noteAt)}
-    ${h.takes?`<button type="button" class="linkbtn" data-hw="leave" data-id="${h.id}">退出這一組</button>`:'<p class="hint">已經截止，不能再更改。</p>'}</section>`;
+    ${h.takes?`<button type="button" class="linkbtn" data-hw="leave" data-id="${h.id}">退出這一組</button>`:'<p class="hint">已經截止，不能再更改。</p>'}
+    ${hwShowcaseWall(h)}</section>`;
   const team=h.team?`<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span class="grow" style="overflow-wrap:anywhere">成員：${h.mates.length?'我、'+h.mates.map(p=>esc(p.who)).join('、'):'只有我'}</span>
     ${h.takes?`<button type="button" class="linkbtn" data-hw="team" data-id="${h.id}">設定成員</button>`:''}</div>
     <p class="hint">分組作業同組一人上傳就好，上傳的人在這裡把組員選進來。</p>`:'';
+  const consent=(h.files.length||h.link)?`<label class="radio hw-consent"><input type="checkbox" data-hw-consent="${h.id}" ${h.shareOk?'checked':''}>
+    <span>若被老師選為佳作，我同意分享這份作品給全班觀摩${h.team?'（請先確認組員都同意）':''}。<small class="meta" style="display:block">隨時可取消；取消後觀摩副本會立刻下架。請先確認檔案內不含私人個資。</small></span></label>`:'';
   return `${header}${team}${hwFiles(h,h.files,h.takes)}
     ${h.link?`<div class="filebox"><span>${linkify(h.link)}</span>${h.takes?`<button type="button" class="linkbtn" data-hw="unlink" data-id="${h.id}" aria-label="移除連結">移除</button>`:''}</div>`:''}
-    ${hwFeedbackBox(h.note,h.noteAt)}
+    ${consent}${hwFeedbackBox(h.note,h.noteAt)}
     ${h.takes?`<input type="file" multiple class="sr" tabindex="-1" aria-hidden="true" id="hwFile-${h.id}" data-hw-file="${h.id}">
       <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn${h.done?'':' primary'} grow" data-hw="pick" data-id="${h.id}" style="flex:1">${ic('plus')}${h.files.length?'再加檔案':'選檔案上傳'}</button><button type="button" class="btn" data-hw="link" data-id="${h.id}">貼連結</button></div>
-      <p class="hint" role="status" id="hwStatus-${h.id}">每個檔案 ${H.mb} MB 以內。同名的檔案會換成新的。</p>`:'<p class="hint">已經截止，不能再更改。</p>'}</section>`;
+      <p class="hint" role="status" id="hwStatus-${h.id}">每個檔案 ${H.mb} MB 以內。同名的檔案會換成新的。</p>`:'<p class="hint">已經截止，不能再更改。</p>'}
+    ${hwShowcaseWall(h)}</section>`;
 }
 async function hwTeam(h){
-  let people;
-  try{({people}=await api('hwPeople',{id:h.id}));}
+  let people,suggestedGroup;
+  try{({people,suggestedGroup}=await api('hwPeople',{id:h.id}));}
   catch(error){toast(error.message,'alert');return;}
   if(S.tab!=='hand'||hwGet(h.id)!==h)return;
   const close=sheet(`<h3 id="sheetTitle">設定成員</h3>${people.length?`<p class="hint">選同組的同學，最多 9 位。</p>
+    ${suggestedGroup&&suggestedGroup.people?.length?`<button type="button" class="btn block" id="hwTeamFill" style="margin-bottom:10px">👥 一鍵帶入「${esc(suggestedGroup.name)}」的組員</button>`:''}
     <div id="hwMates">${people.map(p=>{
       const reason={own:'已經自己交了',other:'已經在別組'}[p.state];
       return `<label class="radio"><input type="checkbox" value="${p.person}" ${p.state==='mine'?'checked':reason?'disabled':''}><span class="grow">${esc(p.who)}${reason?`<span class="meta">${reason}</span>`:''}</span></label>`;
@@ -207,6 +254,16 @@ async function hwTeam(h){
     <p class="err" id="hwTeamErr" role="alert" hidden></p>
     <div class="row"><button type="button" class="btn" data-close>${people.length?'取消':'知道了'}</button>${people.length?'<button type="button" class="btn primary" id="hwTeamGo">儲存</button>':''}</div>`);
   if(!people.length)return;
+  if($('hwTeamFill'))$('hwTeamFill').addEventListener('click',()=>{
+    const want=new Set(suggestedGroup.people);let added=0,skipped=0;
+    for(const box of $('hwMates').querySelectorAll('input')){
+      const pid=Number(box.value);
+      if(!want.has(pid))continue;
+      if(box.disabled){skipped++;continue;}
+      box.checked=true;added++;
+    }
+    toast(skipped?`已勾選 ${added} 位，另有 ${skipped} 位已自交或在別組`:`已帶入「${suggestedGroup.name}」的 ${added} 位組員`);
+  });
   $('hwTeamGo').addEventListener('click',e=>busy(e.currentTarget,async()=>{
     const err=$('hwTeamErr'),picked=[...$('hwMates').querySelectorAll('input:checked')].map(i=>Number(i.value));err.hidden=true;
     try{
@@ -269,7 +326,14 @@ function hwTake(h,file){
 }
 
 // ---------- events ----------
-main.addEventListener('change',e=>{
+main.addEventListener('change',async e=>{
+  if(e.target.dataset&&e.target.dataset.hwConsent){
+    const box=e.target,id=box.dataset.hwConsent,on=box.checked;box.disabled=true;
+    try{hwPut(await api('hwConsent',{id,on}));hwPaint();toast(on?'已勾選同意觀摩（之後隨時可以取消）':'已取消觀摩同意');}
+    catch(error){box.checked=!on;toast(error.message,'alert');}
+    finally{box.disabled=false;}
+    return;
+  }
   const id=e.target.dataset&&e.target.dataset.hwFile;if(!id)return;
   const files=[...e.target.files];e.target.value='';if(files.length)hwUpload(id,files);
 });
@@ -286,6 +350,8 @@ main.addEventListener('click',e=>{
   else if(what==='remove')hwRemove(h);
   else if(what==='remind')hwRemind(h);
   else if(what==='score'){const p=h.done.find(x=>x.person===+t.dataset.who);if(p)hwScore(h,p);}
+  else if(what==='showcase'){const p=h.done.find(x=>x.person===+t.dataset.who);if(p)hwShowcaseDialog(h,p);}
+  else if(what==='scfile')busy(t,async()=>{try{hwGo((await api('hwShowcaseOpen',{id:h.id,item:t.dataset.sc,file:t.dataset.file})).url);}catch(error){toast(error.message,'alert');}});
   else if(what==='mark'||what==='unmark')busy(t,async()=>{try{hwPut(await api('hwMark',{id:h.id,person:+t.dataset.who,on:what==='mark'}));hwPaint();}catch(error){toast(error.message,'alert');}});
   else if(what==='folder'||what==='file')busy(t,async()=>{try{hwGo((await api('hwOpen',{id:h.id,...(what==='file'?{file:t.dataset.file}:{})})).url);}catch(error){toast(error.message,'alert');}});
   else if(what==='copy'){
@@ -309,7 +375,7 @@ function demoHwData(){
     {id:'h1',title:'期末專題企劃書',team:true,text:'說明研究問題、方法與預期成果。\nPDF，5 頁以內。',day:taipei(6),time:'23:59',late:true,
       subs:{陳語彤:{...none},林柏宇:{...none,team:[3],files:[f('f1','企劃書.pdf',1840000,0)]},王子晴:{...none,link:'https://example.com/plan'},張家豪:{...none},李宜蓁:{...none,mark:true},黃品叡:{...none}},reminded:{張家豪:{day:taipei(-1),time:'09:00'}}},
     {id:'h2',title:'訪談逐字稿',text:'',day:taipei(-3),time:'12:00',late:true,
-      subs:{陳語彤:{...none,files:[f('f2','逐字稿.docx',42000,-4)],note:'時間碼標得很清楚，追問的切入點也很到位！',noteAt:{day:taipei(-1),time:'15:20'}},林柏宇:{...none,files:[f('f3','第三組逐字稿.docx',51000,-2,true)]},王子晴:{...none,files:[f('f4','逐字稿.pdf',90000,-4)]},張家豪:{...none},李宜蓁:{...none,files:[f('f5','稿.pdf',90000,-5)]},黃品叡:{...none,files:[f('f6','稿.pdf',90000,-5)]}},reminded:{}}];
+      subs:{陳語彤:{...none,files:[f('f2','逐字稿.docx',42000,-4)],note:'時間碼標得很清楚，追問的切入點也很到位！',noteAt:{day:taipei(-1),time:'15:20'},shareOk:true,showcase:{id:'sc1',anon:true,note:'時間碼標示清楚，追問層次很值得參考！'}},林柏宇:{...none,files:[f('f3','第三組逐字稿.docx',51000,-2,true)]},王子晴:{...none,files:[f('f4','逐字稿.pdf',90000,-4)],shareOk:true},張家豪:{...none},李宜蓁:{...none,files:[f('f5','稿.pdf',90000,-5)]},黃品叡:{...none,files:[f('f6','稿.pdf',90000,-5)]}},reminded:{}}];
 }
 const demoHwBase=h=>{const over=h.day+h.time<new Date(Date.now()+8*3600e3).toISOString().slice(0,16).replace('T','');return {id:h.id,title:h.title,text:h.text,due:{day:h.day,time:h.time},late:h.late,over,takes:h.late||!over};};
 const demoHwSub=s=>({files:s.files,link:s.link,mark:s.mark,late:s.files.some(f=>f.late)});
@@ -326,14 +392,26 @@ function demoHwTeacher(h){
   for(const p of demoHwRoster()){
     const s=h.subs[demoHwKey(p.person)],rep=demoHwRep(h,p.person);
     if(rep&&demoHwDone(h.subs[demoHwKey(rep.person)]))continue;
-    if(demoHwDone(s))done.push({...p,score:s.score??null,note:s.note||'',noteAt:s.noteAt||null,mail:p.person%3!==2,...demoHwSub(s),...(h.team?{mates:demoHwMates(h,s)}:{})});
+    if(demoHwDone(s))done.push({...p,score:s.score??null,note:s.note||'',noteAt:s.noteAt||null,mail:p.person%3!==2,shareOk:!!s.shareOk,showcase:s.shareOk&&s.showcase?{anon:s.showcase.anon,note:s.showcase.note}:null,...demoHwSub(s),...(h.team?{mates:demoHwMates(h,s)}:{})});
     else missing.push({...p,mail:p.person%3!==2,reminded:h.reminded[p.who]||null});
   }
   const all=DEMO_PEOPLE.length;
   return {...demoHwBase(h),team:!!h.team,done,missing,count:{done:all-missing.length,all}};
 }
+function demoHwShowcase(h){
+  const list=[];let idx=0;
+  for(const p of demoHwRoster()){
+    const s=h.subs[demoHwKey(p.person)];
+    if(!s||!s.shareOk||!s.showcase)continue;
+    idx++;
+    list.push({id:s.showcase.id,label:s.showcase.anon?`佳作 #${idx}`:p.who,anon:s.showcase.anon,note:s.showcase.note||'',
+      files:s.files.map((f,i)=>({id:f.id,name:s.showcase.anon?`佳作_檔案${i+1}${f.name.slice(f.name.lastIndexOf('.'))}`:f.name,size:f.size})),
+      link:s.link||'',mine:p.person===3});
+  }
+  return list;
+}
 function demoHwStudent(h){
-  const s=demoHwMe(h),mine={...demoHwBase(h),done:demoHwDone(s),...demoHwSub(s),...(s.note?{note:s.note,noteAt:s.noteAt||null}:{})};
+  const s=demoHwMe(h),sc=demoHwShowcase(h),mine={...demoHwBase(h),done:demoHwDone(s),shareOk:!!s.shareOk,showcased:!!(s.shareOk&&s.showcase),...demoHwSub(s),...(s.note?{note:s.note,noteAt:s.noteAt||null}:{}),...(sc.length?{showcase:sc}:{})};
   if(!h.team)return mine;
   mine.team=true;mine.mates=demoHwMates(h,s);
   const rep=demoHwRep(h,3);
@@ -364,7 +442,12 @@ function demoHw(action,b){
     if(rep&&(action==='hwUpload'||(action==='hwLink'&&b.url)))throw Object.assign(new Error(`你已經在 ${rep.who} 這一組，由他代表上傳。要自己交請先退出這一組。`),{code:'in_team'});
   }
   switch(action){
-    case 'hwPeople':return {people:demoHwPeople(h)};
+    case 'hwPeople':{
+      const out={people:demoHwPeople(h)};
+      const g=demo.groups?.groups?.find(x=>x.members.some(m=>m.person===3));
+      if(g)out.suggestedGroup={name:g.name,people:g.members.filter(m=>m.person!==3).map(m=>m.person)};
+      return out;
+    }
     case 'hwTeam':{
       const people=demoHwPeople(h);
       if(b.people.length>9)throw new Error('最多可以選 9 位組員。');
@@ -382,6 +465,9 @@ function demoHw(action,b){
     case 'hwRemove':list.splice(list.indexOf(h),1);return {removed:true};
     case 'hwMark':{const who=demoHwKey(b.person);(h.subs[who]=h.subs[who]||{files:[],link:'',mark:false}).mark=b.on;return demoHwTeacher(h);}
     case 'hwScore':h.subs[demoHwKey(b.person)].score=b.score;return demoHwTeacher(h);
+    case 'hwConsent':{const s=demoHwMe(h);s.shareOk=!!b.on;if(!s.shareOk)delete s.showcase;return demoHwStudent(h);}
+    case 'hwShowcase':{const s=h.subs[demoHwKey(b.person)];if(b.on){if(!s.shareOk)throw Object.assign(new Error('這位同學還沒勾選同意分享觀摩。'),{code:'no_consent'});s.showcase={id:'sc'+Date.now(),anon:b.anon!==false,note:String(b.note||'').trim()};}else delete s.showcase;return demoHwTeacher(h);}
+    case 'hwShowcaseOpen':return {url:'https://drive.google.com/'};
     case 'hwFeedback':{
       const sub=h.subs[demoHwKey(b.person)];
       if('score' in b)sub.score=b.score;

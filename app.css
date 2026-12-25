@@ -722,3 +722,48 @@ body[data-tab=news]:has(#newsBar:not([hidden])) .toast{bottom:calc(var(--nav-h) 
 .radar-item{padding:10px 12px;border-radius:10px;background:var(--surface-2);font-size:14px}
 .radar-ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--ink-2)}
 .radar-ul li+li{margin-top:4px}
+
+/* ---- ⚡ 課堂快問（pulse.js） ---- */
+.pulse-notice{padding:0;background:var(--brand-soft)}
+.pulse-notice-open{all:unset;box-sizing:border-box;display:block;width:100%;min-height:48px;padding:12px 16px;font-size:15px;font-weight:700;color:var(--brand);cursor:pointer;border-radius:var(--radius)}
+.pulse-choices{display:grid;gap:10px}
+.pulse-choice{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:54px;padding:12px 16px;border-radius:12px;border:2px solid var(--line);background:var(--surface);font-size:16px;font-weight:600;text-align:left}
+.pulse-choice.picked{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.pulse-bars{display:grid;gap:12px}
+.pulse-bar-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:15px;margin-bottom:4px}
+.pulse-track{height:14px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.pulse-track i{display:block;height:100%;border-radius:999px;transition:width .35s ease}
+.pulse-words{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pulse-words li{padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.pl-map-wrap{margin-top:14px}
+.pl-grid{display:grid;gap:4px;max-width:360px;margin:0 auto}
+.pl-seat{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:700}
+.pl-idle{background:var(--surface-2)}
+.pl-pod{background:var(--brand-soft);color:var(--brand);font-size:10px}
+.pl-empty{background:transparent}
+.pulse-stage-body{max-width:900px;width:100%;margin:auto;padding:24px}
+.pulse-stage-title{font-size:clamp(24px,4vw,42px);line-height:1.35;margin:0 0 28px;color:var(--ink)}
+.pulse-stage-chart .pulse-bar-head{font-size:clamp(18px,2.4vw,28px)}
+.pulse-stage-chart .pulse-track{height:24px}
+.pulse-stage-chart .pulse-words{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.pulse-stage-chart .pulse-words li{font-size:20px;padding:16px 18px}
+
+/* ---- 👥 點名接現場分組（grouping.js） ---- */
+.gr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--s3)}
+.gr-card{padding:var(--s3) var(--s4)}
+.gr-head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.gr-members{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.gr-members li{display:flex;align-items:center;gap:8px;font-size:15px}
+.gr-stage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding:20px;overflow:auto;width:100%;max-width:1280px;margin:0 auto}
+.gr-stage-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.gr-stage-card h3{margin:0 0 10px;font-size:22px;color:var(--brand)}
+.gr-stage-card ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:20px}
+.gr-stage-card span{font-size:14px;color:var(--ink-2)}
+
+/* ---- 🌟 作業佳作觀摩（hand.js） ---- */
+.hw-consent{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2);font-size:14px;align-items:flex-start}
+.hw-sc-btn{display:block;min-height:36px;padding:0;margin-top:2px;font-size:13px;text-align:left}
+.hw-showcase{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.hw-sc-title{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-size:14px;color:var(--ok)}
+.hw-sc-item{padding:10px 12px;border-radius:12px;background:var(--ok-soft);margin-bottom:8px}
+.hw-sc-item:last-child{margin-bottom:0}

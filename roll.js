@@ -145,7 +145,7 @@ function onlineStudentHtml(st){
 
 // ---------- teacher ----------
 function teacherHtml(st){
-  let html='';
+  let html=`<div class="entries" style="margin-bottom:12px">${typeof pulseTeacherEntry==='function'?pulseTeacherEntry():''}${typeof groupTeacherEntry==='function'?groupTeacherEntry():''}</div>`;
   const online=isOnline(st),did=online?'已簽到':'已點位置',didnt=online?'還沒簽到':'還沒點位置';
   if(st.layout){
     const pin=new Map(st.pins.map(p=>[p.seat,p])),drawn=new Set(st.drawn),last=st.last&&st.last.seat;
